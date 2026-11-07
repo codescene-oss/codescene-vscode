@@ -6,7 +6,7 @@
   "oauth-supported": true,
   "user": { "id": "17", "name": "Ada Lovelace" },
   "account": null,
-  "license": { "pro": true },
+  "license": { "pro": true, "state": "valid" },
   "expires-at": 1792000000,
   "login": null,
   "error": { "code": "auth/invalid-token", "message": "The access token was rejected by CodeScene." }
