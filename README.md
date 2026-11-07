@@ -70,9 +70,8 @@ Location: `Code Health Monitor` > `Extension Settings`
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
 | **Enable Review Code Lenses** | Boolean | true | Enables/Disables showing Code Health Score and Code Smells in the active documents |
-| **Server URL** | String | - | CodeScene server for browser sign-in. Empty uses `CS_ONPREM_URL`, then CodeScene Cloud. Used when Experimental: Sign In is on. |
+| **Server URL** | String | - | CodeScene server for browser sign-in. Empty uses `CS_ONPREM_URL`, then CodeScene Cloud. |
 | **Auth Token** | String | - | Personal access token — an alternative to signing in, for WSL, remote and headless environments. Browser sign-in is recommended. |
-| **Experimental: Sign In** | Boolean | false | Sign in to CodeScene in the browser (experimental). Requires a CodeScene IDE server with sign-in support. |
 | **AI Prompt: Personal Instructions** | String | - | Your own instructions, added to every prompt from **Send to chat** and **Copy prompt to clipboard**. See [Fixing issues with your AI assistant](#fixing-issues-with-your-ai-assistant). |
 | **AI Prompt: Send To Chat** | `auto`, `copilot`, `claude-code`, `clipboard` | `auto` | Where **Send to chat** sends the prompt: `auto` opens Copilot Chat when it is installed and Claude Code otherwise, `copilot` and `claude-code` open only that chat, `clipboard` always copies the prompt. |
 | **Enable Telemetry** | Boolean | true | Enable/Disable collecting anonymized telemetry for tracking usage and feature engagement. |
