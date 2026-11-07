@@ -1,6 +1,7 @@
 import vscode from 'vscode';
 import { canReauthorize } from '../auth/auth-commands';
 import type { AuthSnapshot } from '../auth/auth-payload';
+import { isLicensed } from '../auth/license-gate';
 import { logOutputChannel } from '../log';
 import { setCwfObjectives } from './cwf-objectives';
 import { ObjectivesService, type ObjectivesContext } from './objectives-service';
