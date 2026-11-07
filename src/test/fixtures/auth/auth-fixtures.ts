@@ -48,3 +48,17 @@ export function authStatusFixture(name: AuthStatusFixture): AuthStatus {
 export function authPayloadFixture(name: AuthPayloadFixture): AuthPayload {
   return readFixture<AuthPayload>(name);
 }
+
+export function snapshotWith(status: AuthStatus | null): AuthSnapshot {
+  return { ...INACTIVE_SNAPSHOT, active: true, status };
+}
+
+export function licensedSnapshot(): AuthSnapshot {
+  return snapshotWith(authStatusFixture('signed-in-oauth'));
+}
+
+export function licensedGate(): LicenseGate {
+  const gate = new LicenseGate({ onLicensed: () => undefined, onUnlicensed: () => undefined });
+  gate.update(licensedSnapshot());
+  return gate;
+}
