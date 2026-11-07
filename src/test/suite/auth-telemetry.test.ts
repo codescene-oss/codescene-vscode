@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { signInFailed, signInOutcome, reauthorizeFailed } from '../../auth/auth-telemetry';
+import { signInFailed, signInOutcome, reauthorizeFailed, GATE_SHOWN } from '../../auth/auth-telemetry';
 import type { AuthStatus } from '../../centralized-webview-framework/types/auth';
 import { authStatusFixture } from '../fixtures/auth/auth-fixtures';
 
@@ -129,5 +129,11 @@ suite('every auth event name matches the C3 catalogue', () => {
       signInOutcome(authStatusFixture('signing-in'), authStatusFixture('signed-out-timeout'))?.name,
       'auth-sign-in-failed'
     );
+  });
+});
+
+suite('GATE_SHOWN constant', () => {
+  test('has the correct value', () => {
+    assert.strictEqual(GATE_SHOWN, 'auth/gate-shown');
   });
 });
