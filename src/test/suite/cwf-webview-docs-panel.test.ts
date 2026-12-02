@@ -31,6 +31,8 @@ suite('CodeSceneCWFDocsTabPanel Test Suite', () => {
   let mockContext: ReturnType<typeof createMockExtensionContext>;
   let originalExecuteCommand: typeof vscode.commands.executeCommand;
   const executedCommands: { command: string; args: unknown[] }[] = [];
+  let originalLogUsage: typeof Telemetry.logUsage;
+  const logged: Array<{ name: string }> = [];
 
   setup(() => {
     resetWebviewPanelMocks();
@@ -48,12 +50,20 @@ suite('CodeSceneCWFDocsTabPanel Test Suite', () => {
       }
       return Promise.resolve(undefined);
     }) as typeof vscode.commands.executeCommand;
+
+    logged.length = 0;
+    originalLogUsage = Telemetry.logUsage.bind(Telemetry);
+    Telemetry.logUsage = function (name: string, data?: Record<string, unknown>) {
+      logged.push({ name });
+      return originalLogUsage(name, data);
+    };
   });
 
   teardown(() => {
     resetDocsPanel();
     resetWebviewPanelMocks();
     vscode.commands.executeCommand = originalExecuteCommand;
+    Telemetry.logUsage = originalLogUsage;
   });
 
   function primeDocsPanel() {
@@ -98,18 +108,10 @@ suite('CodeSceneCWFDocsTabPanel Test Suite', () => {
   });
 
   test('open-settings reports code-health-monitor/open-settings', async () => {
-    const logged: Array<{ name: string }> = [];
-    const originalLogUsage = Telemetry.logUsage.bind(Telemetry);
-    Telemetry.logUsage = function (name: string, data?: Record<string, unknown>) {
-      logged.push({ name });
-      return originalLogUsage(name, data);
-    };
-
     primeDocsPanel();
     const handler = getWebviewMessageHandler();
     await handler!({ messageType: 'open-settings' });
 
-    Telemetry.logUsage = originalLogUsage;
     assert.deepStrictEqual(logged.map((e) => e.name), ['code-health-monitor/open-settings']);
   });
 
