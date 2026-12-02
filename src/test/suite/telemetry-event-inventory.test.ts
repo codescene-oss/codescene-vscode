@@ -4,19 +4,84 @@ import * as path from 'path';
 
 const repoRoot = path.resolve(__dirname, '../../..');
 
+function isTestDirectory(fullPath: string): boolean {
+  return fullPath.includes(path.sep + 'test' + path.sep) || fullPath.endsWith(path.sep + 'test');
+}
+
+function isSourceFile(name: string): boolean {
+  return name.endsWith('.ts') && !name.endsWith('.d.ts');
+}
+
 function getAllSourceFiles(dir: string, results: string[] = []): string[] {
   const entries = fs.readdirSync(dir, { withFileTypes: true });
   for (const entry of entries) {
     const fullPath = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (!fullPath.includes(path.sep + 'test' + path.sep) && !fullPath.endsWith(path.sep + 'test')) {
-        getAllSourceFiles(fullPath, results);
-      }
-    } else if (entry.isFile() && entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts')) {
+    if (entry.isDirectory() && !isTestDirectory(fullPath)) {
+      getAllSourceFiles(fullPath, results);
+    } else if (entry.isFile() && isSourceFile(entry.name)) {
       results.push(fullPath);
     }
   }
   return results;
+}
+
+function extractDirectLogUsageCalls(content: string, events: Set<string>): void {
+  const regex = /logUsage\(\s*'([^']+)'/g;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(content)) !== null) {
+    events.add(match[1]);
+  }
+}
+
+function extractAuthOutcomeEvents(content: string, events: Set<string>): void {
+  const regex = /name: '(auth\/[^']+)'/g;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(content)) !== null) {
+    events.add(match[1]);
+  }
+}
+
+function extractAiStageEvents(content: string, file: string, events: Set<string>): void {
+  const aiStageRegex = /logAiStage\(\s*[\w.]+,\s*([^,)]+)/g;
+  let match: RegExpExecArray | null;
+  while ((match = aiStageRegex.exec(content)) !== null) {
+    const arg = match[1];
+    const stageRegex = /'([a-z-]+)'/g;
+    let stageMatch: RegExpExecArray | null;
+    while ((stageMatch = stageRegex.exec(arg)) !== null) {
+      const stage = stageMatch[1];
+      const isGoalFix = file.endsWith(path.normalize('refactoring/goal-fix.ts'));
+      if (isGoalFix) {
+        events.add(`ai/fix-task/${stage}`);
+      } else {
+        events.add(`ai/refactor/${stage}`);
+        events.add(`ai/fix-task/${stage}`);
+      }
+    }
+  }
+}
+
+function extractPanelStageEvents(content: string, events: Set<string>): void {
+  const panelStageRegex = /logPanelStage\(\s*[\w.]+,\s*([^,)]+)/g;
+  let match: RegExpExecArray | null;
+  while ((match = panelStageRegex.exec(content)) !== null) {
+    const arg = match[1];
+    const stageRegex = /'([a-z-]+)'/g;
+    let stageMatch: RegExpExecArray | null;
+    while ((stageMatch = stageRegex.exec(arg)) !== null) {
+      events.add(`ai/refactor/${stageMatch[1]}`);
+    }
+  }
+}
+
+function checkNonLiteralLogUsage(content: string, file: string, relativePath: string, allowedFiles: string[], violations: string[]): void {
+  const regex = /logUsage\(\s*([^'"\s,)]+)/g;
+  while (regex.exec(content) !== null) {
+    const normalizedFile = path.normalize(file);
+    if (!allowedFiles.includes(normalizedFile)) {
+      violations.push(`${relativePath}: non-literal logUsage call`);
+    }
+  }
 }
 
 function extractEventNames(): { events: string[]; violations: string[] } {
@@ -36,54 +101,15 @@ function extractEventNames(): { events: string[]; violations: string[] } {
     const content = fs.readFileSync(file, 'utf8');
     const relativePath = path.relative(srcDir, file);
 
-    const directRegex = /logUsage\(\s*'([^']+)'/g;
-    let match: RegExpExecArray | null;
-    while ((match = directRegex.exec(content)) !== null) {
-      events.add(match[1]);
-    }
+    extractDirectLogUsageCalls(content, events);
 
     if (file === path.join(srcDir, 'auth', 'auth-telemetry.ts')) {
-      const authOutcomeRegex = /name: '(auth\/[^']+)'/g;
-      while ((match = authOutcomeRegex.exec(content)) !== null) {
-        events.add(match[1]);
-      }
+      extractAuthOutcomeEvents(content, events);
     }
 
-    const aiStageRegex = /logAiStage\(\s*[\w.]+,\s*([^,)]+)/g;
-    while ((match = aiStageRegex.exec(content)) !== null) {
-      const arg = match[1];
-      const stageRegex = /'([a-z-]+)'/g;
-      let stageMatch: RegExpExecArray | null;
-      while ((stageMatch = stageRegex.exec(arg)) !== null) {
-        const stage = stageMatch[1];
-        const isGoalFix = file.endsWith(path.normalize('refactoring/goal-fix.ts'));
-        if (isGoalFix) {
-          events.add(`ai/fix-task/${stage}`);
-        } else {
-          events.add(`ai/refactor/${stage}`);
-          events.add(`ai/fix-task/${stage}`);
-        }
-      }
-    }
-
-    const panelStageRegex = /logPanelStage\(\s*[\w.]+,\s*([^,)]+)/g;
-    while ((match = panelStageRegex.exec(content)) !== null) {
-      const arg = match[1];
-      const stageRegex = /'([a-z-]+)'/g;
-      let stageMatch: RegExpExecArray | null;
-      while ((stageMatch = stageRegex.exec(arg)) !== null) {
-        const stage = stageMatch[1];
-        events.add(`ai/refactor/${stage}`);
-      }
-    }
-
-    const nonLiteralRegex = /logUsage\(\s*([^'"\s,)]+)/g;
-    while ((match = nonLiteralRegex.exec(content)) !== null) {
-      const normalizedFile = path.normalize(file);
-      if (!allowedNonLiteralFiles.includes(normalizedFile)) {
-        violations.push(`${relativePath}: non-literal logUsage call`);
-      }
-    }
+    extractAiStageEvents(content, file, events);
+    extractPanelStageEvents(content, events);
+    checkNonLiteralLogUsage(content, file, relativePath, allowedNonLiteralFiles, violations);
   }
 
   return { events: Array.from(events).sort(), violations };

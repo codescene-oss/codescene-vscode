@@ -114,8 +114,8 @@ export class CodeSceneCWFAceTabPanel implements Disposable {
     }
   }
 
-  private async handleAceMessage(request: RefactoringRequest, message: MessageToIDEType) {
-    const handlers: Record<string, () => void> = {
+  private getAceMessageHandlers(request: RefactoringRequest, message: MessageToIDEType): Record<string, () => void> {
+    return {
       init: () => this.handleInit(message),
       apply: async () => {
         try {
@@ -141,10 +141,7 @@ export class CodeSceneCWFAceTabPanel implements Disposable {
           request.document,
           'retry',
           request.fnToRefactor,
-          // Having true here means skipping cache, meaning retry to get another refactoring
-          // if the first one is not what you want...
-          // But this seem to be used to retry when failed and we definitely don't want to skip cache then
-          false, //true
+          false,
           undefined,
           request.goal
         );
@@ -177,7 +174,10 @@ export class CodeSceneCWFAceTabPanel implements Disposable {
         return;
       },
     };
+  }
 
+  private async handleAceMessage(request: RefactoringRequest, message: MessageToIDEType) {
+    const handlers = this.getAceMessageHandlers(request, message);
     const handler = handlers[message.messageType];
     if (!handler) {
       logOutputChannel.error(`Unable to handle ACE message: Command not available: "${message.messageType}".`);
