@@ -37,6 +37,7 @@ export default class Telemetry {
 
   private static eventPrefix = 'vscode';
   private telemetryLogger: vscode.TelemetryLogger;
+  private enableStatesSubscription: vscode.Disposable;
 
   constructor(private extension: vscode.Extension<any>) {
     const sender: vscode.TelemetrySender = {
@@ -58,6 +59,11 @@ export default class Telemetry {
     };
 
     this.telemetryLogger = vscode.env.createTelemetryLogger(sender, { ignoreUnhandledErrors: true });
+    this.enableStatesSubscription = this.telemetryLogger.onDidChangeEnableStates(() => {
+      if (this.telemetryLogger.isUsageEnabled) {
+        Telemetry.startSession();
+      }
+    });
   }
 
   static async init(context: vscode.ExtensionContext): Promise<void> {
@@ -245,6 +251,7 @@ export default class Telemetry {
 
   dispose() {
     logOutputChannel.info('Telemetry logger disposed');
+    this.enableStatesSubscription.dispose();
     this.telemetryLogger.dispose();
   }
 }

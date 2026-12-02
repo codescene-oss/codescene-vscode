@@ -22,7 +22,7 @@ suite('Telemetry Test Suite', () => {
     ) => {
       void sender;
       capturedOptions = options;
-      return { logUsage: () => {}, logError: () => {}, dispose: () => {} };
+      return { logUsage: () => {}, logError: () => {}, onDidChangeEnableStates: () => ({ dispose: () => {} }), dispose: () => {} };
     };
 
     try {
@@ -48,6 +48,7 @@ suite('Telemetry Test Suite', () => {
           events.push({ name, data });
         },
         logError: () => {},
+        onDidChangeEnableStates: () => ({ dispose: () => {} }),
         dispose: () => {},
       };
     };
@@ -665,6 +666,17 @@ suite('Session rule', () => {
       },
       expected: [],
     },
+    {
+      name: 'VS Code telemetry turned on later: start then end',
+      run: async () => {
+        setMockTelemetryLevel('off');
+        await init(true);
+        Telemetry.routing.close();
+        setMockTelemetryLevel('all');
+        Telemetry.logUsage('x');
+      },
+      expected: ['vscode/session/started', 'vscode/x', 'vscode/session/ended'],
+    },
   ];
 
   setup(async () => {
@@ -688,11 +700,11 @@ suite('Session rule', () => {
   });
 
   teardown(() => {
+    resetMockTelemetryLevel();
     Telemetry.resetForTests();
     (DevtoolsAPI as any).ideServer = originalIdeServer;
     (Telemetry as any)._instance = originalInstance;
     (Telemetry as any).sessionId = originalSessionId;
-    resetMockTelemetryLevel();
     restoreDefaultConfiguration();
     resetConfigurationListeners();
     resetMockExtensionForTelemetry();

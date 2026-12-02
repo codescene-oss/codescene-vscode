@@ -338,13 +338,16 @@ export class TelemetryTrustedValueStub {
 type TelemetryLevel = 'all' | 'error' | 'crash' | 'off';
 let mockTelemetryLevel: TelemetryLevel = 'all';
 let mockExtensionForTelemetry: { id: string } | undefined;
+const telemetryEnableStatesEmitter = new EventEmitterStub<void>();
 
 export function setMockTelemetryLevel(level: TelemetryLevel) {
+  if (mockTelemetryLevel === level) return;
   mockTelemetryLevel = level;
+  telemetryEnableStatesEmitter.fire();
 }
 
 export function resetMockTelemetryLevel() {
-  mockTelemetryLevel = 'all';
+  setMockTelemetryLevel('all');
 }
 
 export function setMockExtensionForTelemetry(extension: { id: string }) {
@@ -673,6 +676,10 @@ const vscodeStub = {
           sender.sendEventData(`${extensionId}/${name}`, cleaned);
         },
         logError: () => {},
+        get isUsageEnabled() {
+          return mockTelemetryLevel !== 'off';
+        },
+        onDidChangeEnableStates: telemetryEnableStatesEmitter.event,
         dispose: () => {},
         _capturedOptions: capturedOptions,
       };
