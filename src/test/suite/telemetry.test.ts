@@ -562,11 +562,18 @@ suite('Telemetry setting listener', () => {
     { name: 'another extension\'s enableTelemetry is ignored', initial: false, next: true, key: 'otherext.enableTelemetry', expectInstance: false },
   ];
 
+  setup(() => {
+    if ((Telemetry as any)._instance) {
+      (Telemetry as any)._instance.dispose();
+    }
+    (Telemetry as any)._instance = undefined;
+    resetMockExtensionForTelemetry();
+    originalInstance = undefined;
+    originalSessionId = (Telemetry as any).sessionId;
+  });
+
   cases.forEach(({ name, initial, next, key, expectInstance }) => {
     test(name, async () => {
-      originalInstance = (Telemetry as any)._instance;
-      originalSessionId = (Telemetry as any).sessionId;
-
       resetConfigurationListeners();
       mockConfiguration('codescene', { enableTelemetry: initial });
       context = createMockExtensionContext('/test/telemetry-listener');
@@ -681,7 +688,12 @@ suite('Session rule', () => {
 
   setup(async () => {
     capturedEvents = [];
-    originalInstance = (Telemetry as any)._instance;
+    if ((Telemetry as any)._instance) {
+      (Telemetry as any)._instance.dispose();
+    }
+    (Telemetry as any)._instance = undefined;
+    resetMockExtensionForTelemetry();
+    originalInstance = undefined;
     originalSessionId = (Telemetry as any).sessionId;
     originalIdeServer = (DevtoolsAPI as any).ideServer;
     (DevtoolsAPI as any).ideServer = {
