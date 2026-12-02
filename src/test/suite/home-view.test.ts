@@ -23,6 +23,7 @@ import { flushPromises } from '../fakes/fake-auth-transport';
 import { authPayloadFixture } from '../fixtures/auth/auth-fixtures';
 import { fixGoalJobs } from '../../objectives/fix-goal-jobs';
 import Telemetry from '../../telemetry';
+import { handleOpenSettings } from '../../code-health-monitor/home/cwf-message-handlers';
 
 suite('HomeView', () => {
   suite('removeStaleFiles', () => {
@@ -615,6 +616,56 @@ suite('HomeView auth surface', () => {
     assert.ok(view.webview.html.includes('"view":"home"'), view.webview.html);
     assert.strictEqual(lastRendered().payload.view, 'home');
     assert.ok(!view.webview.html.includes('ide-auth'));
+  });
+});
+
+suite('HomeView visibility telemetry', () => {
+  let homeView: HomeView;
+  let view: MockWebviewView;
+  let logged: Array<{ name: string; data?: Record<string, unknown> }>;
+  let originalLogUsage: typeof Telemetry.logUsage;
+
+  suiteSetup(() => {
+    if (!CsExtensionState.hasInstance) {
+      CsExtensionState.init(createMockExtensionContext(path.join(__dirname, '../../../test-home-view-repo')));
+    }
+  });
+
+  setup(() => {
+    logged = [];
+    originalLogUsage = Telemetry.logUsage.bind(Telemetry);
+    Telemetry.logUsage = function (name: string, data?: Record<string, unknown>) {
+      logged.push(data ? { name, data } : { name });
+      return originalLogUsage(name, data);
+    };
+
+    resetWebviewPanelMocks();
+    homeView = new HomeView(createMockExtensionContext('/repo'), { updateBadge: () => {}, dispose: () => {} } as any);
+    view = createMockWebviewView();
+  });
+
+  teardown(() => {
+    homeView.update.cancel();
+    homeView.dispose();
+    resetWebviewPanelMocks();
+    Telemetry.logUsage = originalLogUsage;
+  });
+
+  test('reports code-health-monitor/visibility on resolve and on every visibility change', () => {
+    homeView.resolveWebviewView(view as any, {} as any, {} as any);
+    view.setVisible(false);
+    view.setVisible(true);
+    assert.deepStrictEqual(logged.filter((e) => e.name.endsWith('/visibility')), [
+      { name: 'code-health-monitor/visibility', data: { visible: true } },
+      { name: 'code-health-monitor/visibility', data: { visible: false } },
+      { name: 'code-health-monitor/visibility', data: { visible: true } },
+    ]);
+  });
+
+  test('open-settings from the monitor reports code-health-monitor/open-settings', () => {
+    logged.length = 0;
+    handleOpenSettings();
+    assert.deepStrictEqual(logged.map((e) => e.name), ['code-health-monitor/open-settings']);
   });
 });
 

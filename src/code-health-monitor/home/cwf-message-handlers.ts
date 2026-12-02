@@ -3,7 +3,7 @@ import { routeAuthMessage } from '../../auth/auth-message-handler';
 import { getFileAndFunctionFromState, getFunctionPosition } from '../../centralized-webview-framework/cwf-parsers';
 import { HomeView } from './home-view';
 import { showDocAtPosition } from '../../utils';
-import { findOrOpenDocument, toDocsParamsRanged } from '../../documentation/commands';
+import { findOrOpenDocument, toDocsParamsRanged, docsKeyToDisplayName } from '../../documentation/commands';
 import Telemetry from '../../telemetry';
 import { getExtensionSettingsFilter } from '../../extension-id';
 import { getMessageCategory } from './cwf-message-categories';
@@ -13,6 +13,7 @@ import { CodeSmell } from '../../devtools-api/review-model';
 import { setAutomaticAnalysisEnabled } from '../../configuration';
 import { logOutputChannel } from '../../log';
 import { findFunctionPosition } from './function-symbols';
+import { recordLinkClick } from '../../centralized-webview-framework/link-telemetry';
 
 /**
  * Finds position data fora. function and opens the function in editor
@@ -78,7 +79,7 @@ function handleOpenDocs(homeView: HomeView, payload: OpenDocsMessage['payload'])
   if (!foundFileFunction) return;
 
   const docsParams = toDocsParamsRanged(
-    payload.docType,
+    docsKeyToDisplayName(payload.docType),
     foundFileFunction.file?.document,
     {
       'highlight-range': {
@@ -99,7 +100,7 @@ function handleOpenDocs(homeView: HomeView, payload: OpenDocsMessage['payload'])
  * Open settings in editor
  */
 export function handleOpenSettings() {
-  Telemetry.logUsage('control-center/open-settings');
+  Telemetry.logUsage('code-health-monitor/open-settings');
   vscode.commands.executeCommand('workbench.action.openWorkspaceSettings', getExtensionSettingsFilter()).then(
     () => {},
     (err) => {
@@ -205,6 +206,7 @@ async function handleObjectivesMessage(message: MessageToIDEType) {
  * @returns
  */
 export async function handleCWFMessage(homeView: HomeView, message: MessageToIDEType) {
+  if (recordLinkClick(message)) return;
   if (await routeAuthMessage(message)) return;
   switch (getMessageCategory(message.messageType)) {
     case 'lifecycle':

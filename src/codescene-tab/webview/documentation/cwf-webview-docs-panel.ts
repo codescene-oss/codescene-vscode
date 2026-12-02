@@ -11,6 +11,7 @@ import Telemetry from '../../../telemetry';
 import { CsExtensionState } from '../../../cs-extension-state';
 import { getExtensionSettingsFilter } from '../../../extension-id';
 import { onDidChangeConfiguration } from '../../../configuration';
+import { recordLinkClick } from '../../../centralized-webview-framework/link-telemetry';
 
 export type CodeSceneTabPanelState = InteractiveDocsParams & {
   isStale?: boolean;
@@ -67,6 +68,7 @@ export class CodeSceneCWFDocsTabPanel implements Disposable {
   // MESSAGES
   private async handleMessages(message: MessageToIDEType) {
     try {
+      if (recordLinkClick(message)) return;
       if (await routeAuthMessage(message)) return;
       if (!this.state) return;
       await this.handleDocumentationMessage(this.state, message);
@@ -94,7 +96,7 @@ export class CodeSceneCWFDocsTabPanel implements Disposable {
         }
       },
       'open-settings': async () => {
-        Telemetry.logUsage('control-center/open-settings');
+        Telemetry.logUsage('code-health-monitor/open-settings');
         try {
           await vscode.commands.executeCommand(
             'workbench.action.openWorkspaceSettings',

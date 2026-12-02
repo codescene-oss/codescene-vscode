@@ -260,7 +260,7 @@ export class HomeView implements WebviewViewProvider, Disposable {
 
   private handleVisibilityEvents(view: vscode.WebviewView) {
     // On first resolve ("resolveWebviewView is called when a view first becomes visible")
-    Telemetry.logUsage('code-health-details/visibility', { visible: view.visible });
+    Telemetry.logUsage('code-health-monitor/visibility', { visible: view.visible });
     view.onDidChangeVisibility(
       // On subsequent visibility changes (void event - use view.visible)
       () => {
@@ -268,7 +268,7 @@ export class HomeView implements WebviewViewProvider, Disposable {
         this.update.cancel(); // cancel any ongoing render updates that might have been throttled.
         if (!view.visible) this.rebuildBaseContent(view.webview);
         this.resetHtml(view.webview);
-        Telemetry.logUsage('code-health-details/visibility', { visible: view.visible });
+        Telemetry.logUsage('code-health-monitor/visibility', { visible: view.visible });
       },
       this,
       this.disposables

@@ -22,6 +22,7 @@ import { logIdString } from '../../../devtools-api';
 import { AbortError } from '../../../devtools-api/abort-error';
 import { DevtoolsError } from '../../../devtools-api/devtools-error';
 import { MissingAuthTokenError } from '../../../missing-auth-token-error';
+import { recordLinkClick } from '../../../centralized-webview-framework/link-telemetry';
 
 export interface CwfAceTabParams {
   request: RefactoringRequest;
@@ -104,6 +105,7 @@ export class CodeSceneCWFAceTabPanel implements Disposable {
 
   private async handleMessages(message: MessageToIDEType) {
     try {
+      if (recordLinkClick(message)) return;
       if (await routeAuthMessage(message)) return;
       if (!this.state) return;
       await this.handleAceMessage(this.state.request, message);
@@ -112,8 +114,8 @@ export class CodeSceneCWFAceTabPanel implements Disposable {
     }
   }
 
-  private async handleAceMessage(request: RefactoringRequest, message: MessageToIDEType) {
-    const handlers: Record<string, () => void> = {
+  private getAceMessageHandlers(request: RefactoringRequest, message: MessageToIDEType): Record<string, () => void> {
+    return {
       init: () => this.handleInit(message),
       apply: async () => {
         try {
@@ -175,7 +177,10 @@ export class CodeSceneCWFAceTabPanel implements Disposable {
         return;
       },
     };
+  }
 
+  private async handleAceMessage(request: RefactoringRequest, message: MessageToIDEType) {
+    const handlers = this.getAceMessageHandlers(request, message);
     const handler = handlers[message.messageType];
     if (!handler) {
       logOutputChannel.error(`Unable to handle ACE message: Command not available: "${message.messageType}".`);

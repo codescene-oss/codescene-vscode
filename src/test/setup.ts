@@ -338,13 +338,16 @@ export class TelemetryTrustedValueStub {
 type TelemetryLevel = 'all' | 'error' | 'crash' | 'off';
 let mockTelemetryLevel: TelemetryLevel = 'all';
 let mockExtensionForTelemetry: { id: string } | undefined;
+const telemetryEnableStatesEmitter = new EventEmitterStub<void>();
 
 export function setMockTelemetryLevel(level: TelemetryLevel) {
+  if (mockTelemetryLevel === level) return;
   mockTelemetryLevel = level;
+  telemetryEnableStatesEmitter.fire();
 }
 
 export function resetMockTelemetryLevel() {
-  mockTelemetryLevel = 'all';
+  setMockTelemetryLevel('all');
 }
 
 export function setMockExtensionForTelemetry(extension: { id: string }) {
@@ -549,8 +552,15 @@ const vscodeStub = {
       };
     },
     onDidChangeConfiguration: (listener: any) => {
-      void listener;
-      return { dispose: () => {} };
+      configurationListeners.push(listener);
+      return {
+        dispose: () => {
+          const index = configurationListeners.indexOf(listener);
+          if (index !== -1) {
+            configurationListeners.splice(index, 1);
+          }
+        },
+      };
     },
     onDidCloseTextDocument: didCloseTextDocument.event,
     onDidSaveTextDocument: didSaveTextDocument.event,
@@ -666,6 +676,10 @@ const vscodeStub = {
           sender.sendEventData(`${extensionId}/${name}`, cleaned);
         },
         logError: () => {},
+        get isUsageEnabled() {
+          return mockTelemetryLevel !== 'off';
+        },
+        onDidChangeEnableStates: telemetryEnableStatesEmitter.event,
         dispose: () => {},
         _capturedOptions: capturedOptions,
       };
@@ -723,6 +737,20 @@ const vscodeStub = {
 };
 
 const defaultGetConfiguration = vscodeStub.workspace.getConfiguration;
+
+let configurationListeners: Array<(event: any) => void> = [];
+
+export function fireConfigurationChange(...keys: string[]): void {
+  const event = {
+    affectsConfiguration: (section: string) =>
+      keys.some((k) => k === section || k.startsWith(section + '.')),
+  };
+  configurationListeners.forEach((listener) => listener(event));
+}
+
+export function resetConfigurationListeners(): void {
+  configurationListeners = [];
+}
 
 export function mockConfiguration(section: string, config: Record<string, any>) {
   const originalGetConfiguration = vscodeStub.workspace.getConfiguration;
