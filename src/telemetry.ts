@@ -77,7 +77,7 @@ export default class Telemetry {
 
       // Listen for changes in telemetry setting
       const disposable = vscode.workspace.onDidChangeConfiguration((event) => {
-        if (event.affectsConfiguration('enableTelemetry')) {
+        if (event.affectsConfiguration('codescene.enableTelemetry')) {
           Telemetry.refreshConfig(context.extension);
         }
       });

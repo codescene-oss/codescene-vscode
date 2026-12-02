@@ -5,7 +5,8 @@ import vscode from 'vscode';
 import Telemetry from '../../telemetry';
 import { DevtoolsAPI } from '../../devtools-api';
 import { CsExtensionState } from '../../cs-extension-state';
-import { mockWorkspaceFolders, restoreDefaultWorkspaceFolders, createMockWorkspaceFolder, setMockExtensionForTelemetry, resetMockExtensionForTelemetry, mockConfiguration, restoreDefaultConfiguration } from '../setup';
+import { mockWorkspaceFolders, restoreDefaultWorkspaceFolders, createMockWorkspaceFolder, setMockExtensionForTelemetry, resetMockExtensionForTelemetry, mockConfiguration, restoreDefaultConfiguration, fireConfigurationChange, resetConfigurationListeners } from '../setup';
+import { createMockExtensionContext } from '../mocks/mock-extension-context';
 import { createHarness, type Harness, type HarnessOptions } from '../fakes/auth-service-harness';
 import { flushPromises } from '../fakes/fake-auth-transport';
 import { authStatusFixture } from '../fixtures/auth/auth-fixtures';
@@ -545,5 +546,46 @@ suite('Session lifecycle', () => {
     assert.strictEqual(capturedEvents[0]['event-name'], 'vscode/held-event');
     const endedEvent = capturedEvents.find((e) => e['event-name'] === 'vscode/session/ended');
     assert.ok(endedEvent, 'session/ended should be captured');
+  });
+});
+
+suite('Telemetry setting listener', () => {
+  let context: vscode.ExtensionContext;
+  let originalInstance: any;
+  let originalSessionId: any;
+
+  const cases = [
+    { name: 'enabling at runtime creates the logger', initial: false, next: true, key: 'codescene.enableTelemetry', expectInstance: true },
+    { name: 'disabling at runtime disposes the logger', initial: true, next: false, key: 'codescene.enableTelemetry', expectInstance: false },
+    { name: 'another extension\'s enableTelemetry is ignored', initial: false, next: true, key: 'otherext.enableTelemetry', expectInstance: false },
+  ];
+
+  cases.forEach(({ name, initial, next, key, expectInstance }) => {
+    test(name, async () => {
+      originalInstance = (Telemetry as any)._instance;
+      originalSessionId = (Telemetry as any).sessionId;
+
+      resetConfigurationListeners();
+      mockConfiguration('codescene', { enableTelemetry: initial });
+      context = createMockExtensionContext('/test/telemetry-listener');
+      (context as any).extension = { id: 'codescene.codescene-vscode', packageJSON: { version: '1.0.0' } };
+      await CsExtensionState.init(context);
+      setMockExtensionForTelemetry((context as any).extension);
+      await Telemetry.init(context);
+
+      mockConfiguration('codescene', { enableTelemetry: next });
+      fireConfigurationChange(key);
+
+      assert.strictEqual((Telemetry as any)._instance !== undefined, expectInstance);
+    });
+  });
+
+  teardown(() => {
+    Telemetry.resetForTests();
+    (Telemetry as any)._instance = originalInstance;
+    (Telemetry as any).sessionId = originalSessionId;
+    restoreDefaultConfiguration();
+    resetConfigurationListeners();
+    resetMockExtensionForTelemetry();
   });
 });
