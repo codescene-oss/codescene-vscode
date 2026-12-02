@@ -668,7 +668,8 @@ suite('Contract webview messages Test Suite', () => {
           label
         );
         const params = commands[0].args[0] as InteractiveDocsParams;
-        assert.strictEqual(params.issueInfo.category, message.payload.docType, label);
+        // The category is now the display name, not the docs key
+        assert.strictEqual(params.issueInfo.category, 'Complex Method', label);
         assert.strictEqual(params.document, document, label);
         assert.strictEqual(params.fnToRefactor?.name, 'fakeFunction', label);
         assert.deepStrictEqual(params.issueInfo.position, new vscode.Position(2, 0), label);

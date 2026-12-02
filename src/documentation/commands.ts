@@ -8,6 +8,49 @@ import { CodeSmell, Range, Review } from '../devtools-api/review-model';
 import { findFunctionForCodeSmell } from '../review/utils';
 import Reviewer from '../review/reviewer';
 
+/**
+ * Maps docs keys (e.g., "docs_issues_complex_method") to their display names (e.g., "Complex Method").
+ * Keys with no mapping are returned unchanged.
+ */
+const DOCS_KEY_TO_DISPLAY_NAME: Record<string, string> = {
+  'docs_issues_brain_class': 'Brain Class',
+  'docs_issues_brain_method': 'Brain Method',
+  'docs_issues_bumpy_road_ahead': 'Bumpy Road Ahead',
+  'docs_issues_code_duplication': 'Code Duplication',
+  'docs_issues_complex_conditional': 'Complex Conditional',
+  'docs_issues_complex_method': 'Complex Method',
+  'docs_issues_constructor_over_injection': 'Constructor Over-Injection',
+  'docs_issues_deep_global_nested_complexity': 'Deep, Global, Nested Complexity',
+  'docs_issues_deep_nested_complexity': 'Deep, Nested Complexity',
+  'docs_issues_duplicated_assertion_blocks': 'Duplicated Assertion Blocks',
+  'docs_issues_duplicated_function_blocks': 'Duplicated Function Blocks',
+  'docs_issues_excess_number_of_function_arguments': 'Excess Number of Function Arguments',
+  'docs_issues_file_size_issue': 'File Size Issue',
+  'docs_issues_global_conditionals': 'Global Conditionals',
+  'docs_issues_high_degree_of_code_duplication': 'High Degree of Code Duplication',
+  'docs_issues_large_assertion_blocks': 'Large Assertion Blocks',
+  'docs_issues_large_embedded_code_block': 'Large Embedded Code Block',
+  'docs_issues_large_method': 'Large Method',
+  'docs_issues_lines_of_code_in_a_single_file': 'Lines of Code in a Single File',
+  'docs_issues_lines_of_declarations_in_a_single_file': 'Lines of Declarations in a Single File',
+  'docs_issues_low_cohesion': 'Low Cohesion',
+  'docs_issues_missing_arguments_abstractions': 'Missing Arguments Abstractions',
+  'docs_issues_modularity_issue': 'Modularity Issue',
+  'docs_issues_number_of_functions_in_a_single_module': 'Number of Functions in a Single Module',
+  'docs_issues_overall_code_complexity': 'Overall Code Complexity',
+  'docs_issues_potentially_low_cohesion': 'Potentially Low Cohesion',
+  'docs_issues_primitive_obsession': 'Primitive Obsession',
+  'docs_issues_string_heavy_function_arguments': 'String-Heavy Function Arguments',
+};
+
+/**
+ * Converts a docs key to its display name. If the key is not found in the mapping,
+ * the key is returned unchanged.
+ */
+export function docsKeyToDisplayName(key: string): string {
+  return DOCS_KEY_TO_DISPLAY_NAME[key] ?? key;
+}
+
 export function register(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.commands.registerCommand(

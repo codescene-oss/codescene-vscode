@@ -3,7 +3,7 @@ import { routeAuthMessage } from '../../auth/auth-message-handler';
 import { getFileAndFunctionFromState, getFunctionPosition } from '../../centralized-webview-framework/cwf-parsers';
 import { HomeView } from './home-view';
 import { showDocAtPosition } from '../../utils';
-import { findOrOpenDocument, toDocsParamsRanged } from '../../documentation/commands';
+import { findOrOpenDocument, toDocsParamsRanged, docsKeyToDisplayName } from '../../documentation/commands';
 import Telemetry from '../../telemetry';
 import { getExtensionSettingsFilter } from '../../extension-id';
 import { getMessageCategory } from './cwf-message-categories';
@@ -79,7 +79,7 @@ function handleOpenDocs(homeView: HomeView, payload: OpenDocsMessage['payload'])
   if (!foundFileFunction) return;
 
   const docsParams = toDocsParamsRanged(
-    payload.docType,
+    docsKeyToDisplayName(payload.docType),
     foundFileFunction.file?.document,
     {
       'highlight-range': {
