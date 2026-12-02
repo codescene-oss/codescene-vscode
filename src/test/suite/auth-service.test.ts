@@ -515,6 +515,106 @@ suite('AuthService actions', () => {
     );
   });
 
+  const signInFailureCases = [
+    {
+      name: 'auth-login fails before signing-in: one failure with its code',
+      setup: (h: Harness) => {
+        h.transport.respond('cs-ide/auth-login', () => {
+          throw authRpcError('auth/port-unavailable');
+        });
+      },
+      signIn: async (h: Harness) => {
+        await h.service.signIn();
+      },
+      expected: [
+        { name: 'auth/sign-in-started' },
+        { name: 'auth/sign-in-failed', data: { 'error-code': 'auth/port-unavailable' } },
+      ],
+    },
+    {
+      name: 'browser fails to open after signing-in: only the transition reports',
+      setup: (h: Harness, authorizeUrl: string) => {
+        h.transport.respond('cs-ide/auth-login', () => {
+          h.transport.notify(authStatusFixture('signing-in'));
+          return { 'login-id': 'l1', 'authorize-url': authorizeUrl };
+        });
+      },
+      signIn: async (h: Harness) => {
+        await h.service.signIn();
+        h.transport.notify(authStatusFixture('signed-out-timeout'));
+      },
+      expected: [
+        { name: 'auth/sign-in-started' },
+        { name: 'auth/sign-in-failed', data: { 'error-code': 'auth/timeout' } },
+      ],
+    },
+    {
+      name: 'auth-login fails after signing-in: only the transition reports',
+      setup: (h: Harness) => {
+        h.transport.respond('cs-ide/auth-login', () => {
+          h.transport.notify(authStatusFixture('signing-in'));
+          throw authRpcError('auth/network');
+        });
+      },
+      signIn: async (h: Harness) => {
+        await h.service.signIn();
+        h.transport.notify(authStatusFixture('signed-out-timeout'));
+      },
+      expected: [
+        { name: 'auth/sign-in-started' },
+        { name: 'auth/sign-in-failed', data: { 'error-code': 'auth/timeout' } },
+      ],
+    },
+    {
+      name: 'retry while a login is pending, browser fails: silent',
+      setup: (h: Harness, authorizeUrl: string) => {
+        h.transport.notify(authStatusFixture('signing-in'));
+        h.transport.respond('cs-ide/auth-login', () => {
+          return { 'login-id': '3f1c9a2e', 'authorize-url': authorizeUrl };
+        });
+      },
+      signIn: async (h: Harness) => {
+        await h.service.signIn();
+      },
+      expected: [{ name: 'auth/sign-in-started' }],
+    },
+    {
+      name: 'reauthorize browser fails: one reauthorize-failed',
+      setup: (h: Harness, authorizeUrl: string) => {
+        h.transport.notify({ ...authStatusFixture('signed-in-oauth'), 'reauthorize-needed': true });
+        h.transport.respond('cs-ide/auth-reauthorize', () => {
+          return { 'login-id': 'r1', 'authorize-url': authorizeUrl };
+        });
+      },
+      signIn: async (h: Harness) => {
+        await h.service.reauthorize();
+      },
+      expected: [
+        { name: 'auth/reauthorize-started' },
+        { name: 'auth/reauthorize-failed', data: { 'error-code': 'auth/network' } },
+      ],
+    },
+  ];
+
+  signInFailureCases.forEach((testCase, index) => {
+    test(testCase.name, async () => {
+      const authorizeUrl = 'https://example.com/auth';
+      const browserError =
+        index === 4
+          ? Object.assign(new Error('x'), { code: -32803, data: { code: 'auth/network' } })
+          : new Error('no browser');
+      harness = createHarness({
+        openExternal: () => {
+          throw browserError;
+        },
+      });
+      await harness.service.start();
+      testCase.setup(harness, authorizeUrl);
+      await testCase.signIn(harness);
+      assert.deepStrictEqual(harness.events, testCase.expected);
+    });
+  });
+
   test('open-browser-again re-opens the pending authorize URL', async () => {
     harness = createHarness();
     await harness.service.start();
