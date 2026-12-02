@@ -216,6 +216,26 @@ suite('Telemetry envelope', () => {
     const timeDiff = eventTime.getTime() - beforeTime.getTime();
     assert.ok(timeDiff >= 0 && timeDiff < 100, 'Event time should be close to when it was logged, not when released');
   });
+
+  test('user-id from event data takes precedence over state', async () => {
+    // Mock state to return 'old-user-id'
+    Object.defineProperty(CsExtensionState, 'stateProperties', {
+      get: () => ({
+        auth: { active: true, status: { user: { id: 'old-user-id' } } },
+        legacySession: { userId: 'old-legacy-id' },
+        features: { analysis: { state: 'enabled' }, ace: { state: 'enabled' } },
+      }),
+      configurable: true,
+    });
+
+    // Send event with user-id in data
+    Telemetry.logUsage('test-event', { 'user-id': 'new-user-id' });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    assert.strictEqual(capturedEvents.length, 1, 'postTelemetry should be called once');
+    const event = capturedEvents[0];
+    assert.strictEqual(event['user-id'], 'new-user-id', 'Event data user-id should not be overwritten by state');
+  });
 });
 
 suite('Telemetry routing with auth', () => {

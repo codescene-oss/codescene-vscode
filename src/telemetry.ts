@@ -212,8 +212,10 @@ export default class Telemetry {
       'process-platform': process.platform,
       'process-arch': process.arch,
     };
-    const userId = telemetryUserId(CsExtensionState.stateProperties);
-    if (userId) telemetryEvent['user-id'] = userId;
+    if (!telemetryEvent['user-id']) {
+      const userId = telemetryUserId(CsExtensionState.stateProperties);
+      if (userId) telemetryEvent['user-id'] = userId;
+    }
     if (process.env.X_CODESCENE_INTERNAL) {
       telemetryEvent['internal'] = true;
     }
