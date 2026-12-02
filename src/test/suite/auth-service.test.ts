@@ -183,7 +183,7 @@ suite('AuthService', () => {
     harness.transport.notify(authStatusFixture('signing-in'));
     harness.transport.notify(authStatusFixture('signed-out-timeout'));
     assert.deepStrictEqual(harness.events, [
-      { name: 'auth/sign-in-completed' },
+      { name: 'auth/sign-in-completed', data: { 'user-id': '1234' } },
       { name: 'auth/sign-in-failed', data: { 'error-code': 'auth/timeout' } },
     ]);
   });
