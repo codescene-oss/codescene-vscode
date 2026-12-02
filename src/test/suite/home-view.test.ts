@@ -23,6 +23,7 @@ import { flushPromises } from '../fakes/fake-auth-transport';
 import { authPayloadFixture } from '../fixtures/auth/auth-fixtures';
 import { fixGoalJobs } from '../../objectives/fix-goal-jobs';
 import Telemetry from '../../telemetry';
+import { handleOpenSettings } from '../../code-health-monitor/home/cwf-message-handlers';
 
 suite('HomeView', () => {
   suite('removeStaleFiles', () => {
@@ -659,6 +660,12 @@ suite('HomeView visibility telemetry', () => {
       { name: 'code-health-monitor/visibility', data: { visible: false } },
       { name: 'code-health-monitor/visibility', data: { visible: true } },
     ]);
+  });
+
+  test('open-settings from the monitor reports code-health-monitor/open-settings', () => {
+    logged.length = 0;
+    handleOpenSettings();
+    assert.deepStrictEqual(logged.map((e) => e.name), ['code-health-monitor/open-settings']);
   });
 });
 

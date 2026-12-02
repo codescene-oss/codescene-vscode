@@ -99,7 +99,7 @@ function handleOpenDocs(homeView: HomeView, payload: OpenDocsMessage['payload'])
  * Open settings in editor
  */
 export function handleOpenSettings() {
-  Telemetry.logUsage('control-center/open-settings');
+  Telemetry.logUsage('code-health-monitor/open-settings');
   vscode.commands.executeCommand('workbench.action.openWorkspaceSettings', getExtensionSettingsFilter()).then(
     () => {},
     (err) => {

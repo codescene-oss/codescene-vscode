@@ -11,6 +11,7 @@ import {
   resetWebviewPanelMocks,
 } from '../setup';
 import { initExtensionId } from '../../extension-id';
+import Telemetry from '../../telemetry';
 
 function resetDocsPanel() {
   const panelClass = CodeSceneCWFDocsTabPanel as unknown as { _instance?: CodeSceneCWFDocsTabPanel };
@@ -94,6 +95,22 @@ suite('CodeSceneCWFDocsTabPanel Test Suite', () => {
       'Expected workspace settings command'
     );
     assert.strictEqual(executedCommands[0].args[0], '@ext:CodeScene.codescene-vscode');
+  });
+
+  test('open-settings reports code-health-monitor/open-settings', async () => {
+    const logged: Array<{ name: string }> = [];
+    const originalLogUsage = Telemetry.logUsage.bind(Telemetry);
+    Telemetry.logUsage = function (name: string, data?: Record<string, unknown>) {
+      logged.push({ name });
+      return originalLogUsage(name, data);
+    };
+
+    primeDocsPanel();
+    const handler = getWebviewMessageHandler();
+    await handler!({ messageType: 'open-settings' });
+
+    Telemetry.logUsage = originalLogUsage;
+    assert.deepStrictEqual(logged.map((e) => e.name), ['code-health-monitor/open-settings']);
   });
 
   test('open-settings falls back to user settings when workspace settings fail', async () => {
