@@ -58,7 +58,11 @@ export default class Telemetry {
       sendErrorData: () => {},
     };
 
-    this.telemetryLogger = vscode.env.createTelemetryLogger(sender, { ignoreUnhandledErrors: true });
+    // No built-in common.* properties: they are not in the CodeScene event catalog and include the VS Code machine id.
+    this.telemetryLogger = vscode.env.createTelemetryLogger(sender, {
+      ignoreUnhandledErrors: true,
+      ignoreBuiltInCommonProperties: true,
+    });
     this.enableStatesSubscription = this.telemetryLogger.onDidChangeEnableStates(() => {
       if (this.telemetryLogger.isUsageEnabled) {
         Telemetry.startSession();

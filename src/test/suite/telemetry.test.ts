@@ -12,7 +12,7 @@ import { flushPromises } from '../fakes/fake-auth-transport';
 import { authStatusFixture } from '../fixtures/auth/auth-fixtures';
 
 suite('Telemetry Test Suite', () => {
-  test('creates the logger with unhandled errors ignored', () => {
+  test('creates the logger with unhandled errors and built-in common properties ignored', () => {
     let capturedOptions: vscode.TelemetryLoggerOptions | undefined;
     const originalCreateTelemetryLogger = (vscode.env as any).createTelemetryLogger;
 
@@ -31,6 +31,8 @@ suite('Telemetry Test Suite', () => {
 
       assert.ok(capturedOptions, 'Options should be passed to createTelemetryLogger');
       assert.strictEqual(capturedOptions?.ignoreUnhandledErrors, true);
+      // The CodeScene event catalog has no common.* properties (they include the VS Code machine id).
+      assert.strictEqual(capturedOptions?.ignoreBuiltInCommonProperties, true);
     } finally {
       (vscode.env as any).createTelemetryLogger = originalCreateTelemetryLogger;
     }
