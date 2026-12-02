@@ -193,6 +193,7 @@ suite('Extension Activation Test Suite', function () {
       await new Promise((resolve) => setTimeout(resolve, 500));
 
       Telemetry.resetForTests();
+      (Telemetry as any).sessionStartSent = true;
       (Telemetry as any)._instance = new Telemetry({ id: 'test', packageJSON: { version: '1.0.0' } } as any);
 
       Telemetry.routing.hold();
