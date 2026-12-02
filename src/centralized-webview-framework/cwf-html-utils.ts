@@ -4,6 +4,7 @@ import { getUri, nonce } from '../webview-utils';
 import { FeatureFlags } from './types/cwf-feature';
 import { withCwfAuth } from '../auth/cwf-auth';
 import type { MessageType } from './types/messages';
+import { linkClickScriptTag } from './link-telemetry';
 export const ideType = 'VSCode';
 
 // Enable Webview devmode with alot of logging
@@ -169,6 +170,7 @@ export function initBaseContent(webView: Webview, initialIdeContext: IdeContextT
       <title>VSCode React Webview</title>
       ${ideStylesVars}
       ${initialDataContextScriptTag(withCwfAuth(initialIdeContext), scriptNonce)}
+      ${linkClickScriptTag(scriptNonce)}
     </head>
     <body>
       <div id="root"></div>

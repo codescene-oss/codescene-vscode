@@ -63,3 +63,31 @@ export function recordLinkClick(message: unknown): boolean {
 
   return true;
 }
+
+export const linkClickScript = `(() => {
+  const acquire = globalThis.acquireVsCodeApi;
+  if (typeof acquire !== 'function') {
+    return;
+  }
+  const api = acquire();
+  globalThis.acquireVsCodeApi = () => api;
+  window.addEventListener('click', (event) => {
+    if (!event.isTrusted) {
+      return;
+    }
+    for (const node of event.composedPath()) {
+      if (String(node.tagName).toLowerCase() !== 'a') {
+        continue;
+      }
+      const href = node.href?.baseVal ?? node.href;
+      if (href) {
+        api.postMessage({ messageType: 'open-link', payload: { url: String(href) } });
+        return;
+      }
+    }
+  });
+})();`;
+
+export function linkClickScriptTag(scriptNonce: string): string {
+  return `<script nonce="${scriptNonce}">${linkClickScript}</script>`;
+}

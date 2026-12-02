@@ -6,6 +6,7 @@ import {
   initialDataContextScriptTag,
   updateRendererMessage,
 } from '../../centralized-webview-framework/cwf-html-utils';
+import { linkClickScript } from '../../centralized-webview-framework/link-telemetry';
 import { setCwfAuth } from '../../auth/cwf-auth';
 import { CsExtensionState } from '../../cs-extension-state';
 import { authPayloadFixture } from '../fixtures/auth/auth-fixtures';
@@ -60,6 +61,18 @@ suite('cwf-html-utils Test Suite', () => {
     const nonces = html.match(/nonce="([A-Za-z0-9+/=]+)"/g)!;
     assert.ok(nonces.length >= 2);
     assert.strictEqual(nonces[0], nonces[1]);
+  });
+
+  test('initBaseContent injects the link script before the CWF module', () => {
+    (CsExtensionState as any)._instance = { extensionUri: { toString: () => '/ext' } };
+
+    const html = initBaseContent(fakeWebview, {} as any);
+    const scriptIndex = html.indexOf(linkClickScript);
+    assert.ok(scriptIndex > -1);
+    assert.ok(scriptIndex < html.indexOf('type="module"'));
+    const nonces = html.match(/nonce="([A-Za-z0-9+/=]+)"/g)!;
+    assert.ok(new Set(nonces).size === 1);
+    assert.ok(html.includes(`<script ${nonces[0]}>${linkClickScript}</script>`));
   });
 
   test('updateRendererMessage carries the auth payload while sign-in is active', () => {
