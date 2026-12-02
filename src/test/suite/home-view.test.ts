@@ -618,6 +618,50 @@ suite('HomeView auth surface', () => {
   });
 });
 
+suite('HomeView visibility telemetry', () => {
+  let homeView: HomeView;
+  let view: MockWebviewView;
+  let logged: Array<{ name: string; data?: Record<string, unknown> }>;
+  let originalLogUsage: typeof Telemetry.logUsage;
+
+  suiteSetup(() => {
+    if (!CsExtensionState.hasInstance) {
+      CsExtensionState.init(createMockExtensionContext(path.join(__dirname, '../../../test-home-view-repo')));
+    }
+  });
+
+  setup(() => {
+    logged = [];
+    originalLogUsage = Telemetry.logUsage.bind(Telemetry);
+    Telemetry.logUsage = function (name: string, data?: Record<string, unknown>) {
+      logged.push(data ? { name, data } : { name });
+      return originalLogUsage(name, data);
+    };
+
+    resetWebviewPanelMocks();
+    homeView = new HomeView(createMockExtensionContext('/repo'), { updateBadge: () => {}, dispose: () => {} } as any);
+    view = createMockWebviewView();
+  });
+
+  teardown(() => {
+    homeView.update.cancel();
+    homeView.dispose();
+    resetWebviewPanelMocks();
+    Telemetry.logUsage = originalLogUsage;
+  });
+
+  test('reports code-health-monitor/visibility on resolve and on every visibility change', () => {
+    homeView.resolveWebviewView(view as any, {} as any, {} as any);
+    view.setVisible(false);
+    view.setVisible(true);
+    assert.deepStrictEqual(logged.filter((e) => e.name.endsWith('/visibility')), [
+      { name: 'code-health-monitor/visibility', data: { visible: true } },
+      { name: 'code-health-monitor/visibility', data: { visible: false } },
+      { name: 'code-health-monitor/visibility', data: { visible: true } },
+    ]);
+  });
+});
+
 suite('Home view legacy login messages', () => {
   for (const messageType of ['open-login', 'init-login', 'open-home']) {
     test(`${messageType} is not handled by the home view`, () => {
