@@ -731,4 +731,24 @@ suite('Session rule', () => {
       assert.deepStrictEqual(names(), expected);
     });
   });
+
+  test('no session/ended when session/started is dropped due to >100 held events', async () => {
+    await init(true);
+    Telemetry.routing.hold();
+
+    for (let i = 0; i < 105; i++) {
+      Telemetry.logUsage(`event-${i}`);
+    }
+
+    Telemetry.routing.close();
+    await Telemetry.endSession(200);
+    await settle();
+
+    const eventNames = names();
+    const hasStart = eventNames.includes('vscode/session/started');
+    const hasEnd = eventNames.includes('vscode/session/ended');
+
+    assert.strictEqual(hasStart, false, 'session/started should have been dropped');
+    assert.strictEqual(hasEnd, false, 'session/ended should not be sent when start was dropped');
+  });
 });

@@ -45,7 +45,7 @@ export default class Telemetry {
         // The telemetry-sender apparently adds the extension id to the event name - replace it manually here to keep it simple for Amplitude users
         const evtName = eventName.replace(extension.id, Telemetry.eventPrefix);
         const eventTime = new Date().toISOString();
-        if (evtName === `${Telemetry.eventPrefix}/session/started`) {
+        if (evtName.endsWith('/session/started')) {
           Telemetry.sessionStartSent = true;
         }
 
@@ -155,7 +155,7 @@ export default class Telemetry {
   }
 
   private static forgetDroppedStart(eventName: string): void {
-    if (eventName === `${Telemetry.eventPrefix}/session/started`) {
+    if (eventName.endsWith('/session/started')) {
       Telemetry.sessionStartSent = false;
     }
   }
@@ -171,6 +171,9 @@ export default class Telemetry {
         } else {
           Telemetry.forgetDroppedStart(item.name);
         }
+      },
+      onDrop: (item) => {
+        Telemetry.forgetDroppedStart(item.name);
       },
     });
   }

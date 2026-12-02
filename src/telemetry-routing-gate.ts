@@ -3,6 +3,7 @@ export interface RoutingGateOptions<T> {
   maxHeld?: number;
   isFirst?: (item: T) => boolean;
   send: (item: T) => void;
+  onDrop?: (item: T) => void;
 }
 
 export class RoutingGate<T> {
@@ -16,12 +17,14 @@ export class RoutingGate<T> {
   private readonly maxHeld: number;
   private readonly isFirst?: (item: T) => boolean;
   private readonly send: (item: T) => void;
+  private readonly onDrop?: (item: T) => void;
 
   constructor(options: RoutingGateOptions<T>) {
     this.boundMs = options.boundMs ?? 15000;
     this.maxHeld = options.maxHeld ?? 100;
     this.isFirst = options.isFirst;
     this.send = options.send;
+    this.onDrop = options.onDrop;
   }
 
   hold(): number {
@@ -54,7 +57,10 @@ export class RoutingGate<T> {
     this.queue.push(item);
 
     if (this.queue.length > this.maxHeld) {
-      this.queue.shift();
+      const dropped = this.queue.shift();
+      if (dropped !== undefined && this.onDrop) {
+        this.onDrop(dropped);
+      }
     }
   }
 

@@ -127,4 +127,27 @@ suite('RoutingGate Test Suite', () => {
     assert.strictEqual(gen1, gen2, 'Generation should not change after close');
     assert.deepStrictEqual(sent, ['event1', 'event2'], 'Events should be sent immediately after close');
   });
+
+  test('calls onDrop when trimming beyond maxHeld', () => {
+    const sent: string[] = [];
+    const dropped: string[] = [];
+    const gate = new RoutingGate<string>({
+      maxHeld: 3,
+      send: (item) => sent.push(item),
+      onDrop: (item) => dropped.push(item),
+    });
+
+    const generation = gate.hold();
+    gate.submit('event1');
+    gate.submit('event2');
+    gate.submit('event3');
+    gate.submit('event4');
+    gate.submit('event5');
+
+    assert.deepStrictEqual(dropped, ['event1', 'event2'], 'Should have dropped the first two events');
+
+    gate.ready(generation);
+
+    assert.deepStrictEqual(sent, ['event3', 'event4', 'event5'], 'Should keep only the last 3 events');
+  });
 });
