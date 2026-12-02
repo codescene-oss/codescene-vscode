@@ -75,7 +75,7 @@ function extractPanelStageEvents(content: string, events: Set<string>): void {
 }
 
 function checkNonLiteralLogUsage(content: string, file: string, relativePath: string, allowedFiles: string[], violations: string[]): void {
-  const regex = /logUsage\(\s*([^'"\s,)]+)/g;
+  const regex = /logUsage\(\s*([^'\s,)]+)/g;
   while (regex.exec(content) !== null) {
     const normalizedFile = path.normalize(file);
     if (!allowedFiles.includes(normalizedFile)) {
