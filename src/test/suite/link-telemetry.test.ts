@@ -1,5 +1,6 @@
 import * as assert from 'assert';
 import * as vm from 'vm';
+import * as vscode from 'vscode';
 import Telemetry from '../../telemetry';
 import {
   ALLOWED_LINK_HOSTS,
@@ -7,6 +8,18 @@ import {
   linkClickScript,
   recordLinkClick,
 } from '../../centralized-webview-framework/link-telemetry';
+import { handleCWFMessage } from '../../code-health-monitor/home/cwf-message-handlers';
+import { HomeView } from '../../code-health-monitor/home/home-view';
+import { CodeSceneCWFDocsTabPanel } from '../../codescene-tab/webview/documentation/cwf-webview-docs-panel';
+import { CodeSceneCWFAceTabPanel } from '../../codescene-tab/webview/ace/cwf-webview-ace-panel';
+import { CodeSceneCWFAceAcknowledgementTabPanel } from '../../codescene-tab/webview/ace/acknowledgement/cwf-webview-ace-acknowledgement-panel';
+import {
+  getWebviewMessageHandler,
+  resetWebviewPanelMocks,
+} from '../setup';
+import { CsExtensionState } from '../../cs-extension-state';
+import { createMockExtensionContext } from '../mocks/mock-extension-context';
+import { initExtensionId } from '../../extension-id';
 
 suite('Link telemetry', () => {
   test('ALLOWED_LINK_HOSTS is the shared list', () => {
@@ -221,4 +234,181 @@ suite('Link click script', () => {
     const { listeners } = runScript(false);
     assert.deepStrictEqual(listeners, []);
   });
+});
+
+suite('Link telemetry in webviews', () => {
+  let logged: Array<{ name: string; data?: Record<string, unknown> }>;
+  let originalLogUsage: typeof Telemetry.logUsage;
+  let originalOpenExternal: typeof vscode.env.openExternal;
+  let originalWarn: typeof console.warn;
+  let originalShowErrorMessage: typeof vscode.window.showErrorMessage;
+  let originalExecuteCommand: typeof vscode.commands.executeCommand;
+  let openExternalCalls: unknown[];
+  let warnCalls: unknown[];
+  let errorMessageCalls: unknown[];
+  let executeCommandCalls: Array<{ command: string; args: unknown[] }>;
+  let mockContext: ReturnType<typeof createMockExtensionContext>;
+
+  setup(() => {
+    mockContext = createMockExtensionContext('/test/link-telemetry');
+    initExtensionId({ extension: { id: 'CodeScene.codescene-vscode' } } as vscode.ExtensionContext);
+    if (!CsExtensionState.hasInstance) {
+      CsExtensionState.init(mockContext);
+    }
+
+    logged = [];
+    originalLogUsage = Telemetry.logUsage.bind(Telemetry);
+    Telemetry.logUsage = function (name: string, data?: Record<string, unknown>) {
+      logged.push(data ? { name, data } : { name });
+      return originalLogUsage(name, data);
+    };
+
+    openExternalCalls = [];
+    originalOpenExternal = vscode.env.openExternal;
+    vscode.env.openExternal = (async (uri: unknown) => {
+      openExternalCalls.push(uri);
+      return true;
+    }) as typeof vscode.env.openExternal;
+
+    warnCalls = [];
+    originalWarn = console.warn;
+    console.warn = (...args: unknown[]) => {
+      warnCalls.push(args);
+      return originalWarn(...args);
+    };
+
+    errorMessageCalls = [];
+    originalShowErrorMessage = vscode.window.showErrorMessage;
+    vscode.window.showErrorMessage = (async (message: string, ...items: any[]) => {
+      errorMessageCalls.push({ message, items });
+      return undefined;
+    }) as typeof vscode.window.showErrorMessage;
+
+    executeCommandCalls = [];
+    originalExecuteCommand = vscode.commands.executeCommand;
+    vscode.commands.executeCommand = (async (command: string, ...args: unknown[]) => {
+      executeCommandCalls.push({ command, args });
+      return undefined;
+    }) as typeof vscode.commands.executeCommand;
+  });
+
+  teardown(() => {
+    Telemetry.logUsage = originalLogUsage;
+    vscode.env.openExternal = originalOpenExternal;
+    console.warn = originalWarn;
+    vscode.window.showErrorMessage = originalShowErrorMessage;
+    vscode.commands.executeCommand = originalExecuteCommand;
+  });
+
+  const testCases: Array<{
+    name: string;
+    send: (msg: unknown) => Promise<void>;
+  }> = [
+    {
+      name: 'home',
+      send: async (msg: unknown) => {
+        await handleCWFMessage({} as HomeView, msg as any);
+      },
+    },
+    {
+      name: 'docs',
+      send: async (msg: unknown) => {
+        resetWebviewPanelMocks();
+        const panelClass = CodeSceneCWFDocsTabPanel as unknown as {
+          _instance?: CodeSceneCWFDocsTabPanel;
+        };
+        panelClass._instance?.dispose();
+        panelClass._instance = undefined;
+        void CodeSceneCWFDocsTabPanel.instance;
+        const handler = getWebviewMessageHandler();
+        await handler!(msg);
+      },
+    },
+    {
+      name: 'ace',
+      send: async (msg: unknown) => {
+        resetWebviewPanelMocks();
+        const panelClass = CodeSceneCWFAceTabPanel as unknown as {
+          _instance?: CodeSceneCWFAceTabPanel;
+        };
+        panelClass._instance?.dispose();
+        panelClass._instance = undefined;
+        void CodeSceneCWFAceTabPanel.instance;
+        const handler = getWebviewMessageHandler();
+        await handler!(msg);
+      },
+    },
+    {
+      name: 'ace acknowledgement',
+      send: async (msg: unknown) => {
+        resetWebviewPanelMocks();
+        const panelClass = CodeSceneCWFAceAcknowledgementTabPanel as unknown as {
+          _instance?: CodeSceneCWFAceAcknowledgementTabPanel;
+        };
+        panelClass._instance?.dispose();
+        panelClass._instance = undefined;
+        void CodeSceneCWFAceAcknowledgementTabPanel.instance;
+        const handler = getWebviewMessageHandler();
+        await handler!(msg);
+      },
+    },
+  ];
+
+  for (const { name, send } of testCases) {
+    suite(name, () => {
+      teardown(() => {
+        if (name === 'docs') {
+          const panelClass = CodeSceneCWFDocsTabPanel as unknown as {
+            _instance?: CodeSceneCWFDocsTabPanel;
+          };
+          panelClass._instance?.dispose();
+          panelClass._instance = undefined;
+        } else if (name === 'ace') {
+          const panelClass = CodeSceneCWFAceTabPanel as unknown as {
+            _instance?: CodeSceneCWFAceTabPanel;
+          };
+          panelClass._instance?.dispose();
+          panelClass._instance = undefined;
+        } else if (name === 'ace acknowledgement') {
+          const panelClass = CodeSceneCWFAceAcknowledgementTabPanel as unknown as {
+            _instance?: CodeSceneCWFAceAcknowledgementTabPanel;
+          };
+          panelClass._instance?.dispose();
+          panelClass._instance = undefined;
+        }
+      });
+
+      test('open-link to codescene.io logs and does not call openExternal', async () => {
+        logged.length = 0;
+        openExternalCalls.length = 0;
+        warnCalls.length = 0;
+        errorMessageCalls.length = 0;
+        executeCommandCalls.length = 0;
+
+        await send({ messageType: 'open-link', payload: { url: 'https://codescene.io/docs' } });
+
+        assert.deepStrictEqual(logged, [{ name: 'code-health-monitor/open-link', data: { host: 'codescene.io' } }]);
+        assert.strictEqual(openExternalCalls.length, 0);
+        assert.strictEqual(errorMessageCalls.length, 0);
+        assert.strictEqual(executeCommandCalls.length, 0);
+        assert.strictEqual(warnCalls.length, 0);
+      });
+
+      test('open-link to github.com logs nothing and does not call openExternal', async () => {
+        logged.length = 0;
+        openExternalCalls.length = 0;
+        warnCalls.length = 0;
+        errorMessageCalls.length = 0;
+        executeCommandCalls.length = 0;
+
+        await send({ messageType: 'open-link', payload: { url: 'https://github.com/x' } });
+
+        assert.deepStrictEqual(logged, []);
+        assert.strictEqual(openExternalCalls.length, 0);
+        assert.strictEqual(errorMessageCalls.length, 0);
+        assert.strictEqual(executeCommandCalls.length, 0);
+        assert.strictEqual(warnCalls.length, 0);
+      });
+    });
+  }
 });

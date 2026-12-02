@@ -13,6 +13,7 @@ import { CodeSmell } from '../../devtools-api/review-model';
 import { setAutomaticAnalysisEnabled } from '../../configuration';
 import { logOutputChannel } from '../../log';
 import { findFunctionPosition } from './function-symbols';
+import { recordLinkClick } from '../../centralized-webview-framework/link-telemetry';
 
 /**
  * Finds position data fora. function and opens the function in editor
@@ -205,6 +206,7 @@ async function handleObjectivesMessage(message: MessageToIDEType) {
  * @returns
  */
 export async function handleCWFMessage(homeView: HomeView, message: MessageToIDEType) {
+  if (recordLinkClick(message)) return;
   if (await routeAuthMessage(message)) return;
   switch (getMessageCategory(message.messageType)) {
     case 'lifecycle':

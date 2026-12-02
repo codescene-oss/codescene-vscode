@@ -12,6 +12,7 @@ import { commonResourceRoots } from '../../../../webview-utils';
 import { handleOpenSettings } from '../../../../code-health-monitor/home/cwf-message-handlers';
 import { CsExtensionState } from '../../../../cs-extension-state';
 import { getAceAcknowledgeData } from './ace-acknowledgement-mapper';
+import { recordLinkClick } from '../../../../centralized-webview-framework/link-telemetry';
 
 export interface CwfAceAcknowledgementTabParams {
   request: RefactoringRequest;
@@ -67,6 +68,7 @@ export class CodeSceneCWFAceAcknowledgementTabPanel implements Disposable {
 
   private async handleMessages(message: MessageToIDEType) {
     try {
+      if (recordLinkClick(message)) return;
       if (await routeAuthMessage(message)) return;
       if (!this.state) return;
       await this.handleMessage(this.state.request, message);
