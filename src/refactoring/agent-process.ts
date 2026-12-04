@@ -14,6 +14,11 @@ export class AgentTimeoutError extends Error {
   }
 }
 
+export function stripAnsi(str: string): string {
+  // eslint-disable-next-line no-control-regex
+  return str.replace(/\x1b\[[0-9;]*m/g, '');
+}
+
 export interface WaitOptions {
   signal?: AbortSignal;
   timeoutMs: number;

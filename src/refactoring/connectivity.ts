@@ -6,7 +6,7 @@ import { AbortError } from '../devtools-api/abort-error';
 import { buildAgentConfigWithToken, RENDER_CODE_FIX_SKILL } from './agent-config';
 import { getAgentModel } from '../configuration';
 import { logOutputChannel } from '../log';
-import { AgentTimeoutError, spawnAgent, waitForExit } from './agent-process';
+import { AgentTimeoutError, spawnAgent, stripAnsi, waitForExit } from './agent-process';
 import { resolveAgentToken } from './agent-token';
 import { getAgentProviderOptions } from './provider-secrets';
 
@@ -39,7 +39,7 @@ function collectStderr(proc: ChildProcess): () => string {
   let stderr = '';
   proc.stdout?.on('data', (data: Buffer) => logOutputChannel.debug(`Connectivity stdout: ${data.toString().trim()}`));
   proc.stderr?.on('data', (data: Buffer) => (stderr += data.toString()));
-  return () => stderr.trim();
+  return () => stripAnsi(stderr).trim();
 }
 
 async function runConnectivityCheck(options?: ConnectivityOptions): Promise<void> {

@@ -120,6 +120,12 @@ suite('Agent run Test Suite', () => {
 
     const failureCases = [
       { name: 'reports the agent error', behavior: { stderr: 'bad credentials\n', exitCode: 2 }, timeoutMs: 15000, expected: 'bad credentials' },
+      {
+        name: 'strips terminal colours from the agent error',
+        behavior: { stderr: '\x1b[0m > build \x1b[91m\x1b[1mError: \x1b[0minvalid x-api-key\n', exitCode: 1 },
+        timeoutMs: 15000,
+        expected: '> build Error: invalid x-api-key',
+      },
       { name: 'reports the exit code without stderr', behavior: { exitCode: 3 }, timeoutMs: 15000, expected: 'Process exited with code 3' },
       { name: 'reports a timeout', behavior: { hang: true }, timeoutMs: 500, expected: 'Connectivity test timed out' },
     ];
