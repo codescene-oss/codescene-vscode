@@ -17,12 +17,7 @@ import { findingOutcome, fixGoalCode, mapFindingFixResponse, mapFixGoalResponse 
 import { Review } from '../devtools-api/review-model';
 import { AbortError } from '../devtools-api/abort-error';
 import { functionFromWholeFile } from './whole-file-change';
-import { spawnAgent, waitForExit } from './agent-process';
-
-function stripAnsi(str: string): string {
-  // eslint-disable-next-line no-control-regex
-  return str.replace(/\x1b\[[0-9;]*m/g, '');
-}
+import { spawnAgent, stripAnsi, waitForExit } from './agent-process';
 
 function toLf(str: string): string {
   return str.replace(/\r\n/g, '\n');
