@@ -43,6 +43,7 @@ type Variants = Record<string, () => unknown>;
 const notSentByVsCode: Record<string, string> = {
   'cs-ide/auth': 'license check: VS Code resolves its license through auth-status',
   'cs-ide/features': 'VS Code does not probe feature availability; the objectives snapshot carries its own off state',
+  'cs-ide/telemetry-context': 'VS Code does not yet hand cs-ide the context for its own telemetry, so cs-ide sends no events of its own',
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
