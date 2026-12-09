@@ -312,3 +312,8 @@ export function schemaDefinition(schemaFile: string, definition: string): any {
   }
   return document.definitions[definition];
 }
+
+/** Every definition of `schemaFile`, by name: the event catalog `telemetry-events.json` is keyed by event name. */
+export function schemaDefinitions(schemaFile: string): Record<string, any> {
+  return readJson(path.join('schemas', schemaFile)).definitions ?? {};
+}

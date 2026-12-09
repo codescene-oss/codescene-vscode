@@ -6,6 +6,7 @@ import { CsExtensionState, type CsStateProperties } from './cs-extension-state';
 import { getExtensionSettingsFilter } from './extension-id';
 import { DevtoolsAPI } from './devtools-api';
 import { TelemetryEvent } from './devtools-api/telemetry-model';
+import { TelemetryContextParams } from './devtools-api/telemetry-context';
 import { logOutputChannel } from './log';
 import { serializeError } from './utils';
 import { kebabKeys } from './utils/kebab-keys';
@@ -22,6 +23,14 @@ function repositoryPathsOf(value: unknown): string[] {
   return Array.isArray(paths) ? paths : [];
 }
 
+const SESSION_STARTED = 'session-started';
+const EDITOR_TYPE = 'vscode';
+
+export function catalogEventName(extensionId: string, eventName: string): string {
+  const prefix = `${extensionId}/`;
+  return eventName.startsWith(prefix) ? eventName.slice(prefix.length) : eventName;
+}
+
 interface QueuedEvent {
   name: string;
   data: any;
@@ -34,18 +43,20 @@ export default class Telemetry {
   private static sessionStartSent = false;
   private static gate?: RoutingGate<QueuedEvent>;
   private static inFlight = new Set<Promise<any>>();
+  private static extension?: vscode.Extension<any>;
+  private static readonly contextEmitter = new vscode.EventEmitter<void>();
+  static readonly onDidChangeContext = Telemetry.contextEmitter.event;
 
-  private static eventPrefix = 'vscode';
   private telemetryLogger: vscode.TelemetryLogger;
   private enableStatesSubscription: vscode.Disposable;
 
   constructor(private extension: vscode.Extension<any>) {
     const sender: vscode.TelemetrySender = {
       sendEventData: (eventName, eventData) => {
-        // The telemetry-sender apparently adds the extension id to the event name - replace it manually here to keep it simple for Amplitude users
-        const evtName = eventName.replace(extension.id, Telemetry.eventPrefix);
+        // The telemetry-sender apparently adds the extension id to the event name - strip it so cs-ide gets the catalog name
+        const evtName = catalogEventName(extension.id, eventName);
         const eventTime = new Date().toISOString();
-        if (evtName.endsWith('/session/started')) {
+        if (evtName === SESSION_STARTED) {
           Telemetry.sessionStartSent = true;
         }
 
@@ -67,12 +78,14 @@ export default class Telemetry {
       if (this.telemetryLogger.isUsageEnabled) {
         Telemetry.startSession();
       }
+      Telemetry.contextEmitter.fire();
     });
   }
 
   static async init(context: vscode.ExtensionContext): Promise<void> {
     try {
       this.sessionId = uuid();
+      this.extension = context.extension;
       this.sessionStartSent = false;
       this.gate?.close();
       this.gate = Telemetry.createGate();
@@ -100,15 +113,35 @@ export default class Telemetry {
       });
 
       context.subscriptions.push(disposable);
+      context.subscriptions.push(vscode.env.onDidChangeTelemetryEnabled(() => Telemetry.contextEmitter.fire()));
+      Telemetry.contextEmitter.fire();
     } catch (error) {
       logOutputChannel.error('Error during telemetry initialization:', error);
       this._instance = undefined;
     }
   }
 
+  static telemetryContext(): TelemetryContextParams | undefined {
+    const extension = Telemetry.extension;
+    if (!Telemetry.sessionId || !extension) return undefined;
+    return {
+      'editor-type': EDITOR_TYPE,
+      'editor-version': vscode.version,
+      'extension-version': extension.packageJSON.version,
+      'session-id': Telemetry.sessionId,
+      ...(process.env.X_CODESCENE_INTERNAL ? { internal: true } : {}),
+      'telemetry-enabled': Telemetry.usageEnabled(),
+    };
+  }
+
+  private static usageEnabled(): boolean {
+    const logger = Telemetry._instance?.telemetryLogger;
+    return !!logger && getConfiguration('enableTelemetry') === true && vscode.env.isTelemetryEnabled && logger.isUsageEnabled;
+  }
+
   static startSession(): void {
     if (Telemetry._instance && !Telemetry.sessionStartSent) {
-      Telemetry.logUsage('session/started');
+      Telemetry.logUsage(SESSION_STARTED);
     }
   }
 
@@ -140,7 +173,7 @@ export default class Telemetry {
     }
 
     if (willLog && Telemetry.sessionStartSent) {
-      Telemetry.logUsage('session/ended');
+      Telemetry.logUsage('session-ended');
     }
 
     Telemetry.routing.close();
@@ -159,7 +192,7 @@ export default class Telemetry {
   }
 
   private static forgetDroppedStart(eventName: string): void {
-    if (eventName.endsWith('/session/started')) {
+    if (eventName === SESSION_STARTED) {
       Telemetry.sessionStartSent = false;
     }
   }
@@ -168,7 +201,7 @@ export default class Telemetry {
     return new RoutingGate<QueuedEvent>({
       boundMs,
       maxHeld: 100,
-      isFirst: (item) => item.name.endsWith('/session/started'),
+      isFirst: (item) => item.name === SESSION_STARTED,
       send: (item) => {
         if (Telemetry._instance) {
           void Telemetry._instance.postTelemetry(item.name, item.data, item.eventTime);
@@ -210,7 +243,7 @@ export default class Telemetry {
       ...kebabKeys(otherData),
       'event-time': eventTime ?? new Date().toISOString(),
       'event-name': eventName,
-      'editor-type': 'vscode',
+      'editor-type': EDITOR_TYPE,
       'editor-version': vscode.version,
       'extension-version': this.extension.packageJSON.version,
       'process-platform': process.platform,
@@ -256,6 +289,7 @@ export default class Telemetry {
       this._instance.dispose();
       this._instance = undefined;
     }
+    Telemetry.contextEmitter.fire();
   }
 
   dispose() {

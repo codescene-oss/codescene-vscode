@@ -3,13 +3,25 @@ import { createHash } from 'crypto';
 
 const connection = createMessageConnection(process.stdin, process.stdout);
 
-connection.onRequest('cs-ide/review', () => ({
-  fileLevelCodeSmells: [],
-  functionLevelCodeSmells: [],
-  rawScore: 'raw',
-  score: 9.68,
-  gitBlobSha: 'review-sha',
-}));
+const received: Array<{ method: string; params?: unknown }> = [];
+const telemetryContextDelayMs = process.argv.includes('--slow-telemetry-context') ? 200 : 0;
+connection.onRequest('test/received', () => received.splice(0));
+connection.onRequest('cs-ide/telemetry-context', async (params) => {
+  received.push({ method: 'cs-ide/telemetry-context', params });
+  await new Promise((resolve) => setTimeout(resolve, telemetryContextDelayMs));
+  received.push({ method: 'cs-ide/telemetry-context:answered' });
+  return { accepted: true };
+});
+connection.onRequest('cs-ide/review', () => {
+  received.push({ method: 'cs-ide/review' });
+  return {
+    fileLevelCodeSmells: [],
+    functionLevelCodeSmells: [],
+    rawScore: 'raw',
+    score: 9.68,
+    gitBlobSha: 'review-sha',
+  };
+});
 connection.onRequest('cs-ide/delta', () => ({
   fileLevelFindings: [],
   functionLevelFindings: [],
@@ -46,6 +58,7 @@ connection.onRequest('cs-ide/getWatchInventory', (params) => ({
 
 connection.onNotification('cs-ide/watchFiles', (params) => {
   lastWatch = params;
+  received.push({ method: 'cs-ide/watchFiles' });
   void connection.sendNotification('cs-ide/watchInventoryChanged', {
     'repo-root': params['repo-root'],
     files: ['watched.ts'],

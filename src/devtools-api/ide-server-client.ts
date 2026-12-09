@@ -13,6 +13,7 @@ import { Delta } from './delta-model';
 import { CheckRulesResponse, CodeHealthRulesTemplateResponse } from './model';
 import { Review } from './review-model';
 import { TelemetryEvent, TelemetryResponse } from './telemetry-model';
+import { TelemetryContextParams, TelemetryContextProvider, TelemetryContextSync } from './telemetry-context';
 import {
   checkRulesResponse,
   deltaResponse,
@@ -24,6 +25,7 @@ import {
 } from './rpc-response-normalizers';
 
 const STARTUP_TIMEOUT_MS = 30000;
+const AFTER_TELEMETRY_CONTEXT = new Set(['cs-ide/review', 'cs-ide/delta', 'cs-ide/reviewFiles', 'cs-ide/watchFiles']);
 export function distributionServerCommand(
   distributionPath: string,
   serverArgs: string[] = ['server']
@@ -125,6 +127,7 @@ export class CsIdeServerClient implements vscode.Disposable {
   private startupTimeout?: ReturnType<typeof setTimeout>;
   private startCount = 0;
   private requestSeq = 0;
+  private readonly telemetryContext = new TelemetryContextSync();
   private readonly reviewEmitter = new vscode.EventEmitter<ReviewResult>();
   private readonly deltaEmitter = new vscode.EventEmitter<DeltaResult>();
   private readonly reviewFailedEmitter = new vscode.EventEmitter<ReviewFailed>();
@@ -248,6 +251,14 @@ export class CsIdeServerClient implements vscode.Disposable {
     return deviceIdResponse(await this.sendRequest('cs-ide/device-id', {}));
   }
 
+  setTelemetryContextProvider(provider: TelemetryContextProvider | undefined): void {
+    this.telemetryContext.setProvider(provider);
+  }
+
+  refreshTelemetryContext(): void {
+    this.telemetryContext.push();
+  }
+
   request<T>(method: string, params: unknown): Promise<T> {
     return this.sendRequest<T>(method, params);
   }
@@ -287,6 +298,15 @@ export class CsIdeServerClient implements vscode.Disposable {
   }
 
   stopWatchFiles(repoRoot: string, relativePaths?: string[]): void {
+    const pending = this.telemetryContext.ready();
+    if (pending) {
+      void pending.then(() => this.sendStopWatchFiles(repoRoot, relativePaths));
+      return;
+    }
+    this.sendStopWatchFiles(repoRoot, relativePaths);
+  }
+
+  private sendStopWatchFiles(repoRoot: string, relativePaths?: string[]): void {
     if (!this.connection) {
       logOutputChannel.info(`[cs-ide] skip stopWatchFiles ${formatLogFields({ repo: repoRoot, reason: 'not-running' })}`);
       return;
@@ -323,7 +343,13 @@ export class CsIdeServerClient implements vscode.Disposable {
 
   private async sendRequest<T>(method: string, params: unknown): Promise<T> {
     await this.start();
+    const pendingContext = this.pendingTelemetryContext(method);
+    if (pendingContext) await pendingContext;
     if (!this.connection) throw new Error('CodeScene IDE server is not running');
+    return this.sendRequestOn(this.connection, method, params);
+  }
+
+  private async sendRequestOn<T>(connection: MessageConnection, method: string, params: unknown): Promise<T> {
     const id = ++this.requestSeq;
     const started = Date.now();
     const requestSummary = summarizeRequest(method, params);
@@ -331,7 +357,7 @@ export class CsIdeServerClient implements vscode.Disposable {
       `[cs-ide] sending id=${id} method=${method}${requestSummary ? ` ${requestSummary}` : ''}`
     );
     try {
-      const result = await this.connection.sendRequest<T>(method, params);
+      const result = await connection.sendRequest<T>(method, params);
       const responseSummary = summarizeResponse(method, result);
       logOutputChannel.info(
         `[cs-ide] received id=${id} method=${method} durationMs=${Date.now() - started}${responseSummary ? ` ${responseSummary}` : ''}`
@@ -346,8 +372,14 @@ export class CsIdeServerClient implements vscode.Disposable {
     }
   }
 
+  private pendingTelemetryContext(method: string): Promise<void> | undefined {
+    return AFTER_TELEMETRY_CONTEXT.has(method) ? this.telemetryContext.ready() : undefined;
+  }
+
   private async sendNotification(method: string, params: unknown): Promise<void> {
     await this.start();
+    const pendingContext = this.pendingTelemetryContext(method);
+    if (pendingContext) await pendingContext;
     if (!this.connection) throw new Error('CodeScene IDE server is not running');
     try {
       await this.connection.sendNotification(method, params);
@@ -386,6 +418,11 @@ export class CsIdeServerClient implements vscode.Disposable {
     logOutputChannel.info(
       `[cs-ide] received start ${formatLogFields({ version: metadata.version, sha: metadata.sha, restart, capabilities: metadata.capabilities })}`
     );
+    const connection = this.connection;
+    if (connection) {
+      this.telemetryContext.connected((params: TelemetryContextParams) =>
+        this.sendRequestOn(connection, 'cs-ide/telemetry-context', params));
+    }
     this.resolveStart?.(metadata);
     this.resolveStart = undefined;
     this.rejectStart = undefined;
@@ -549,6 +586,7 @@ export class CsIdeServerClient implements vscode.Disposable {
     if (this.startupTimeout) clearTimeout(this.startupTimeout);
     this.startupTimeout = undefined;
     if (error) this.rejectStart?.(error);
+    this.telemetryContext.disconnected();
     this.connection?.dispose();
     this.connection = undefined;
     this.process = undefined;
@@ -584,6 +622,10 @@ const requestSummaries: Record<string, (value: Record<string, unknown>) => strin
   'cs-ide/telemetry': (value) => formatLogFields({ eventName: telemetryEventName(value) }),
   'cs-ide/check-rules': (value) => formatLogFields({ repoRoot: value['repo-root'], path: value.path }),
   'cs-ide/getWatchInventory': (value) => formatLogFields({ repoRoot: value['repo-root'] }),
+  'cs-ide/telemetry-context': (value) => formatLogFields({
+    sessionId: value['session-id'],
+    telemetryEnabled: value['telemetry-enabled'],
+  }),
   ...authRequestSummaries,
 };
 
@@ -596,6 +638,7 @@ const responseSummaries: Record<string, (value: Record<string, unknown>) => stri
   'cs-ide/review': (value) => formatLogFields(reviewSummary(reviewResponse(value))),
   'cs-ide/delta': (value) => formatLogFields(deltaSummary(deltaResponse(value))),
   'cs-ide/telemetry': (value) => formatLogFields({ status: value.status }),
+  'cs-ide/telemetry-context': (value) => formatLogFields({ accepted: value.accepted }),
   'cs-ide/device-id': () => formatLogFields({ ok: true }),
   'cs-ide/code-health-rules-template': () => formatLogFields({ ok: true }),
   'cs-ide/check-rules': (value) => {

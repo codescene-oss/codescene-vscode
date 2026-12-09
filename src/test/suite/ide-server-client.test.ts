@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import * as path from 'path';
 import { CsIdeServerClient } from '../../devtools-api/ide-server-client';
+import { TelemetryContextParams, TelemetryContextSync } from '../../devtools-api/telemetry-context';
 import { gitBlobSha } from '../../review/review-pipeline';
 import { authStatusFixture } from '../fixtures/auth/auth-fixtures';
 
@@ -369,6 +370,99 @@ suite('CsIdeServerClient Test Suite', () => {
     await client.start();
     await client.restart();
     assert.strictEqual(stopCount, 1);
+  });
+});
+
+suite('CsIdeServerClient telemetry context', () => {
+  const fixture = path.join(__dirname, '../fixtures/ide-server-fixture.js');
+  let client: CsIdeServerClient;
+  let enabled: boolean;
+
+  const context = (): TelemetryContextParams => ({
+    'editor-type': 'vscode',
+    'editor-version': '1.105.0',
+    'extension-version': '1.2.3',
+    'session-id': 'session-1',
+    'telemetry-enabled': enabled,
+  });
+  const received = () => client.request<Array<{ method: string; params?: unknown }>>('test/received', {});
+  const contexts = async () => (await received()).filter((entry) => entry.method === 'cs-ide/telemetry-context').map((entry) => entry.params);
+
+  setup(() => {
+    enabled = true;
+    client = new CsIdeServerClient(process.execPath, [fixture, '--slow-telemetry-context']);
+    client.setTelemetryContextProvider(context);
+  });
+
+  teardown(() => client.dispose());
+
+  test('sends the context right after cs-ide/start', async () => {
+    await client.start();
+    await client.review({ path: 'file.ts' });
+    assert.deepStrictEqual(await contexts(), [context()]);
+  });
+
+  test('a review waits until cs-ide has answered the context', async () => {
+    await client.review({ path: 'file.ts' });
+    assert.deepStrictEqual((await received()).map((entry) => entry.method), [
+      'cs-ide/telemetry-context',
+      'cs-ide/telemetry-context:answered',
+      'cs-ide/review',
+    ]);
+  });
+
+  test('a watch waits until cs-ide has answered the context', async () => {
+    const inventory = new Promise((resolve) => client.onDidWatchInventory(resolve));
+    client.watchFiles('/repo');
+    await inventory;
+    assert.deepStrictEqual((await received()).map((entry) => entry.method), [
+      'cs-ide/telemetry-context',
+      'cs-ide/telemetry-context:answered',
+      'cs-ide/watchFiles',
+    ]);
+  });
+
+  test('resends the context when consent changes', async () => {
+    await client.review({ path: 'file.ts' });
+    await received();
+    enabled = false;
+    client.refreshTelemetryContext();
+    await client.review({ path: 'file.ts' });
+    assert.deepStrictEqual(await contexts(), [{ ...context(), 'telemetry-enabled': false }]);
+  });
+
+  test('resends the context to a restarted server', async () => {
+    await client.review({ path: 'file.ts' });
+    await client.restart();
+    await client.review({ path: 'file.ts' });
+    assert.deepStrictEqual(await contexts(), [context()]);
+  });
+
+  test('sends no context without a provider, or while the provider has none', async () => {
+    client.setTelemetryContextProvider(undefined);
+    await client.review({ path: 'file.ts' });
+    assert.deepStrictEqual(await contexts(), []);
+
+    client.setTelemetryContextProvider(() => undefined);
+    await client.review({ path: 'file.ts' });
+    assert.deepStrictEqual(await contexts(), []);
+  });
+
+  test('a provider set after the start sends the context to the running server', async () => {
+    client.setTelemetryContextProvider(undefined);
+    await client.start();
+    client.setTelemetryContextProvider(context);
+    await client.review({ path: 'file.ts' });
+    assert.deepStrictEqual(await contexts(), [context()]);
+  });
+
+  test('an unanswered or rejected context does not hold back reviews', async () => {
+    const sync = new TelemetryContextSync(50);
+    sync.setProvider(context);
+    sync.connected(() => new Promise(() => {}));
+    await sync.ready();
+    sync.connected(() => Promise.reject(new Error('Method not found')));
+    await sync.ready();
   });
 });
 

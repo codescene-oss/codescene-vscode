@@ -664,6 +664,10 @@ const vscodeStub = {
   },
   env: {
     appName: 'Visual Studio Code',
+    get isTelemetryEnabled() {
+      return mockTelemetryLevel !== 'off';
+    },
+    onDidChangeTelemetryEnabled: telemetryEnableStatesEmitter.event,
     createTelemetryLogger: (sender: any, options?: any) => {
       const capturedOptions = options;
       const extensionId = mockExtensionForTelemetry?.id || 'unknown';

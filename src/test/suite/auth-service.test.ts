@@ -183,8 +183,8 @@ suite('AuthService', () => {
     harness.transport.notify(authStatusFixture('signing-in'));
     harness.transport.notify(authStatusFixture('signed-out-timeout'));
     assert.deepStrictEqual(harness.events, [
-      { name: 'auth/sign-in-completed', data: { 'user-id': '1234' } },
-      { name: 'auth/sign-in-failed', data: { 'error-code': 'auth/timeout' } },
+      { name: 'auth-sign-in-completed', data: { 'user-id': '1234' } },
+      { name: 'auth-sign-in-failed', data: { 'error-code': 'auth/timeout' } },
     ]);
   });
 
@@ -272,7 +272,7 @@ suite('AuthService account data', () => {
       { payload: toAuthPayload(harness.service.current), events: harness.events },
       {
         payload: { status: authStatusFixture('signed-out'), accounts: null, projects: null, repo, 'linked-project': null },
-        events: [{ name: 'auth/sign-out' }],
+        events: [{ name: 'auth-sign-out' }],
       }
     );
   });
@@ -491,7 +491,7 @@ suite('AuthService actions', () => {
     await harness.service.signIn();
     assert.deepStrictEqual(
       { opened: harness.opened, events: harness.events },
-      { opened: [authorizeUrl], events: [{ name: 'auth/sign-in-started' }] }
+      { opened: [authorizeUrl], events: [{ name: 'auth-sign-in-started' }] }
     );
   });
 
@@ -508,8 +508,8 @@ suite('AuthService actions', () => {
         methods: ['cs-ide/auth-configure', 'cs-ide/auth-login'],
         opened: [],
         events: [
-          { name: 'auth/sign-in-started' },
-          { name: 'auth/sign-in-failed', data: { 'error-code': 'auth/port-unavailable' } },
+          { name: 'auth-sign-in-started' },
+          { name: 'auth-sign-in-failed', data: { 'error-code': 'auth/port-unavailable' } },
         ],
       }
     );
@@ -527,8 +527,8 @@ suite('AuthService actions', () => {
         await h.service.signIn();
       },
       expected: [
-        { name: 'auth/sign-in-started' },
-        { name: 'auth/sign-in-failed', data: { 'error-code': 'auth/port-unavailable' } },
+        { name: 'auth-sign-in-started' },
+        { name: 'auth-sign-in-failed', data: { 'error-code': 'auth/port-unavailable' } },
       ],
     },
     {
@@ -544,8 +544,8 @@ suite('AuthService actions', () => {
         h.transport.notify(authStatusFixture('signed-out-timeout'));
       },
       expected: [
-        { name: 'auth/sign-in-started' },
-        { name: 'auth/sign-in-failed', data: { 'error-code': 'auth/timeout' } },
+        { name: 'auth-sign-in-started' },
+        { name: 'auth-sign-in-failed', data: { 'error-code': 'auth/timeout' } },
       ],
     },
     {
@@ -561,8 +561,8 @@ suite('AuthService actions', () => {
         h.transport.notify(authStatusFixture('signed-out-timeout'));
       },
       expected: [
-        { name: 'auth/sign-in-started' },
-        { name: 'auth/sign-in-failed', data: { 'error-code': 'auth/timeout' } },
+        { name: 'auth-sign-in-started' },
+        { name: 'auth-sign-in-failed', data: { 'error-code': 'auth/timeout' } },
       ],
     },
     {
@@ -576,7 +576,7 @@ suite('AuthService actions', () => {
       signIn: async (h: Harness) => {
         await h.service.signIn();
       },
-      expected: [{ name: 'auth/sign-in-started' }],
+      expected: [{ name: 'auth-sign-in-started' }],
     },
     {
       name: 'reauthorize browser fails: one reauthorize-failed',
@@ -590,8 +590,8 @@ suite('AuthService actions', () => {
         await h.service.reauthorize();
       },
       expected: [
-        { name: 'auth/reauthorize-started' },
-        { name: 'auth/reauthorize-failed', data: { 'error-code': 'auth/network' } },
+        { name: 'auth-reauthorize-started' },
+        { name: 'auth-reauthorize-failed', data: { 'error-code': 'auth/network' } },
       ],
     },
   ];
@@ -634,7 +634,7 @@ suite('AuthService actions', () => {
       {
         last: { method: 'cs-ide/auth-cancel-login', params: { 'login-id': '3f1c9a2e' } },
         status: cancelled,
-        events: [{ name: 'auth/sign-in-cancelled' }],
+        events: [{ name: 'auth-sign-in-cancelled' }],
       }
     );
   });
@@ -657,7 +657,7 @@ suite('AuthService actions', () => {
       {
         last: { method: 'cs-ide/auth-select-account', params: { 'account-id': '7' } },
         opened: [authStatusFixture('signing-in').login?.['authorize-url']],
-        events: [{ name: 'auth/sign-in-started' }],
+        events: [{ name: 'auth-sign-in-started' }],
       }
     );
   });
@@ -747,7 +747,7 @@ suite('AuthService actions', () => {
       {
         writes: ['pat-1', undefined],
         configurations: [NULL_CONFIGURATION, { 'server-url': null, 'access-token': 'pat-1' }, NULL_CONFIGURATION],
-        events: [{ name: 'auth/pat-set' }, { name: 'auth/pat-removed' }],
+        events: [{ name: 'auth-pat-set' }, { name: 'auth-pat-removed' }],
       }
     );
   });
@@ -761,7 +761,7 @@ suite('AuthService actions', () => {
     await harness.service.reauthorize();
     assert.deepStrictEqual(
       { opened: harness.opened, events: harness.events },
-      { opened: [reauthorizeUrl], events: [{ name: 'auth/reauthorize-started' }] }
+      { opened: [reauthorizeUrl], events: [{ name: 'auth-reauthorize-started' }] }
     );
   });
 
@@ -778,8 +778,8 @@ suite('AuthService actions', () => {
       {
         opened: [],
         events: [
-          { name: 'auth/reauthorize-started' },
-          { name: 'auth/reauthorize-failed', data: { 'error-code': 'auth/port-unavailable' } },
+          { name: 'auth-reauthorize-started' },
+          { name: 'auth-reauthorize-failed', data: { 'error-code': 'auth/port-unavailable' } },
         ],
       }
     );

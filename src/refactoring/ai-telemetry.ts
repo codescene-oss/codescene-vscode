@@ -24,7 +24,7 @@ export function logAiStage(request: RefactoringRequest, stage: string, extra?: a
     }
   }
 
-  Telemetry.logUsage(`ai/${feature}/${stage}`, {
+  Telemetry.logUsage(`ai-${feature}-${stage}`, {
     ...request.eventData,
     ...extra,
     'repository-paths': new vscode.TelemetryTrustedValue(root ? [root] : []),

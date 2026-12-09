@@ -651,21 +651,21 @@ suite('HomeView visibility telemetry', () => {
     Telemetry.logUsage = originalLogUsage;
   });
 
-  test('reports code-health-monitor/visibility on resolve and on every visibility change', () => {
+  test('reports code-health-monitor-visibility on resolve and on every visibility change', () => {
     homeView.resolveWebviewView(view as any, {} as any, {} as any);
     view.setVisible(false);
     view.setVisible(true);
-    assert.deepStrictEqual(logged.filter((e) => e.name.endsWith('/visibility')), [
-      { name: 'code-health-monitor/visibility', data: { visible: true } },
-      { name: 'code-health-monitor/visibility', data: { visible: false } },
-      { name: 'code-health-monitor/visibility', data: { visible: true } },
+    assert.deepStrictEqual(logged.filter((e) => e.name.endsWith('-visibility')), [
+      { name: 'code-health-monitor-visibility', data: { visible: true } },
+      { name: 'code-health-monitor-visibility', data: { visible: false } },
+      { name: 'code-health-monitor-visibility', data: { visible: true } },
     ]);
   });
 
-  test('open-settings from the monitor reports code-health-monitor/open-settings', () => {
+  test('open-settings from the monitor reports code-health-monitor-open-settings', () => {
     logged.length = 0;
     handleOpenSettings();
-    assert.deepStrictEqual(logged.map((e) => e.name), ['code-health-monitor/open-settings']);
+    assert.deepStrictEqual(logged.map((e) => e.name), ['code-health-monitor-open-settings']);
   });
 });
 
