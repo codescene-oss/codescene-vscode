@@ -141,7 +141,9 @@ suite('Contract webview harness Test Suite', () => {
       );
     }
   });
+});
 
+schemaSuite('Contract webview schemas Test Suite', () => {
   test('the payload schema is closed and rooted at the views', () => {
     validateWebviewPayload({ ideType: 'VSCode', view: 'auth' });
     assert.throws(() => validateWebviewPayload({ ideType: 'VSCode', view: 'auth', undeclaredField: 1 }), /undeclaredField/);
