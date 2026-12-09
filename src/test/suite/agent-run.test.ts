@@ -8,6 +8,8 @@ import { CsExtensionState } from '../../cs-extension-state';
 import * as csExtensionState from '../../cs-extension-state';
 import { DevtoolsAPI } from '../../devtools-api';
 import { AbortError } from '../../devtools-api/abort-error';
+import { AgentAuthError } from '../../auth-error';
+import { MissingAuthTokenError } from '../../missing-auth-token-error';
 import { FnToRefactor } from '../../devtools-api/refactor-models';
 import { FIX_GOAL_SKILL, RENDER_CODE_FIX_SKILL } from '../../refactoring/agent-config';
 import { agentBinaryPath, killAllAgentProcesses, spawnAgent, waitForExit } from '../../refactoring/agent-process';
@@ -30,6 +32,7 @@ import {
 
 const fixturesDir = path.join(__dirname, '..', '..', '..', 'src', 'test', 'fixtures', 'agent-output');
 const fixProposed = JSON.parse(fs.readFileSync(path.join(fixturesDir, 'fix-proposed.json'), 'utf-8'));
+const invalidTokenLine = '\x1b[33m[cs-agent] CodeScene authentication failed: access token is invalid or expired.\x1b[0m';
 const fnBody = 'function test(a: number) {\n  if (a > 0) {\n    if (a > 1) {\n      return a;\n    }\n  }\n  return 0;\n}';
 
 function fnToRefactor(body: string = fnBody): FnToRefactor {
@@ -238,6 +241,21 @@ suite('Agent run Test Suite', () => {
         behavior: { stderr: 'no output written' },
         expected: /Agent did not produce output file: no output written/,
       },
+      {
+        name: 'fails with an auth error when the agent exits after rejecting the token',
+        behavior: { stderr: `${invalidTokenLine}\nopencode failed with exit code 1\n`, exitCode: 1 },
+        expected: (e: unknown) => e instanceof AgentAuthError && /access token is invalid or expired/.test(e.message),
+      },
+      {
+        name: 'fails with an auth error when the agent writes no output after rejecting the token',
+        behavior: { stderr: `${invalidTokenLine}\n1\n2\n3\n4\n5\n` },
+        expected: (e: unknown) => e instanceof AgentAuthError,
+      },
+      {
+        name: 'fails with a generic error when the agent cannot reach CodeScene',
+        behavior: { stderr: '[cs-agent] CodeScene authentication failed: could not reach the CodeScene API.', exitCode: 1 },
+        expected: (e: unknown) => !(e instanceof AgentAuthError) && /Agent exited with code 1: .*could not reach/.test((e as Error).message),
+      },
     ];
     for (const { name, behavior, expected } of failureCases) {
       test(`runRefactoring ${name}`, async function () {
@@ -250,7 +268,10 @@ suite('Agent run Test Suite', () => {
     test('runRefactoring requires a sign-in', async () => {
       fakeAgent.activate();
       authToken = undefined;
-      await assert.rejects(AgentRefactoringService.runRefactoring(document, fnToRefactor()), /requires you to be signed in/);
+      await assert.rejects(
+        AgentRefactoringService.runRefactoring(document, fnToRefactor()),
+        (e: unknown) => e instanceof MissingAuthTokenError && /requires you to be signed in/.test(e.message)
+      );
       assert.strictEqual(fakeAgent.invocation(), undefined);
     });
 

@@ -18,6 +18,8 @@ import { Review } from '../devtools-api/review-model';
 import { AbortError } from '../devtools-api/abort-error';
 import { functionFromWholeFile } from './whole-file-change';
 import { spawnAgent, stripAnsi, waitForExit } from './agent-process';
+import { agentAuthError } from '../auth-error';
+import { MissingAuthTokenError } from '../missing-auth-token-error';
 
 function toLf(str: string): string {
   return str.replace(/\r\n/g, '\n');
@@ -107,8 +109,11 @@ export class AgentRefactoringService {
   }
 
   private static missingOutputError(stderr: string): Error {
-    const detail = stripAnsi(stderr).trim().split('\n').slice(-5).join('\n');
+    const plain = stripAnsi(stderr);
+    const detail = plain.trim().split('\n').slice(-5).join('\n');
     logOutputChannel.error(`Agent exited successfully without producing output. stderr: ${detail}`);
+    const authError = agentAuthError(plain);
+    if (authError) return authError;
     return new Error(detail ? `Agent did not produce output file: ${detail}` : 'Agent did not produce output file');
   }
 
@@ -140,7 +145,7 @@ export class AgentRefactoringService {
   private static async requireToken(): Promise<string> {
     const token = await resolveAgentToken();
     if (!token) {
-      throw new Error(
+      throw new MissingAuthTokenError(
         'Refactoring requires you to be signed in to CodeScene. Sign in, or set a personal access token in the "Auth token" setting.'
       );
     }
@@ -202,7 +207,7 @@ export class AgentRefactoringService {
     const stderr = getStderr();
     if (code !== 0) {
       logOutputChannel.error(`Agent exited with code ${code}: ${stderr}`);
-      throw new Error(`Agent exited with code ${code}: ${stderr}`);
+      throw agentAuthError(stripAnsi(stderr)) ?? new Error(`Agent exited with code ${code}: ${stderr}`);
     }
     return stderr;
   }

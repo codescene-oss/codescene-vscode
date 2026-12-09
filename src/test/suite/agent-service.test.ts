@@ -11,6 +11,7 @@ import { Range, Position } from '../mocks/vscode';
 import { RENDER_CODE_FIX_SKILL, FIX_GOAL_SKILL } from '../../refactoring/agent-config';
 import { AbortError } from '../../devtools-api/abort-error';
 import { TestTextDocument } from '../mocks/test-text-document';
+import { AgentAuthError } from '../../auth-error';
 
 const fixturesDir = path.join(__dirname, '..', '..', '..', 'src', 'test', 'fixtures', 'agent-output');
 
@@ -65,6 +66,14 @@ suite('AgentRefactoringService Test Suite', () => {
   test('readOutput reports the end of stderr when the agent wrote no output file', () => {
     const missing = path.join(os.tmpdir(), `cs-agent-missing-${Date.now()}`, FIX_GOAL_SKILL.outputFile);
     assert.throws(() => AgentRefactoringService.readOutput(missing, 'line1\nboom'), /Agent did not produce output file: line1\nboom/);
+  });
+
+  const invalidToken = '\x1b[33m[cs-agent] CodeScene authentication failed: access token is invalid or expired.\x1b[0m';
+
+  test('readOutput reports an invalid token as an auth error when the agent wrote no output file', () => {
+    const missing = path.join(os.tmpdir(), `cs-agent-missing-${Date.now()}`, FIX_GOAL_SKILL.outputFile);
+    const stderr = [invalidToken, 'a', 'b', 'c', 'd', 'e'].join('\n');
+    assert.throws(() => AgentRefactoringService.readOutput(missing, stderr), (e: unknown) => e instanceof AgentAuthError && /access token is invalid or expired/.test(e.message));
   });
 
   const testCases = [
