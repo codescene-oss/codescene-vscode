@@ -3,7 +3,7 @@ import { join, normalize } from 'path';
 import vscode, { Range } from 'vscode';
 import { logOutputChannel } from './log';
 import { AbortError } from './devtools-api/abort-error';
-import { DevtoolsError } from './devtools-api/devtools-error';
+import { isAuthError } from './auth-error';
 import { getWorkspacePath } from './git-utils';
 
 export function getFileExtension(filename: string) {
@@ -89,8 +89,7 @@ export function serializeError(error: Error): Record<string, any> {
 function resolveErrorMessage(context: string, error: Error): string {
   const msg = error.message.toLowerCase();
 
-  const isAuthError = error instanceof DevtoolsError && error.status === 401;
-  if (isAuthError) {
+  if (isAuthError(error)) {
     return `${context}. Authentication failed.`;
   }
 

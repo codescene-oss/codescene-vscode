@@ -20,8 +20,11 @@ import { getAceData } from './ace-data-mapper';
 import debounce = require('lodash.debounce');
 import { logIdString } from '../../../devtools-api';
 import { AbortError } from '../../../devtools-api/abort-error';
-import { DevtoolsError } from '../../../devtools-api/devtools-error';
-import { MissingAuthTokenError } from '../../../missing-auth-token-error';
+import { isAuthError } from '../../../auth-error';
+
+export function aceErrorType(error: unknown): 'auth' | 'generic' {
+  return isAuthError(error) ? 'auth' : 'generic';
+}
 
 export interface CwfAceTabParams {
   request: RefactoringRequest;
@@ -280,15 +283,7 @@ export class CodeSceneCWFAceTabPanel implements Disposable {
       return;
     }
 
-    let errorType = 'generic';
-
-    const isMissingToken = error instanceof MissingAuthTokenError;
-    const isAuthError = error instanceof DevtoolsError && error.status === 401;
-    if (isMissingToken || isAuthError) {
-      errorType = 'auth';
-    }
-
-    await this.renderAce(request, getAceData({ request, isStale, error: errorType, loading: false }));
+    await this.renderAce(request, getAceData({ request, isStale, error: aceErrorType(error), loading: false }));
   }
 
   private async renderAce(request: RefactoringRequest, aceData: AceContextViewProps) {

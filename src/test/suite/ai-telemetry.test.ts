@@ -10,6 +10,7 @@ import { AgentTimeoutError } from '../../refactoring/agent-process';
 import { MissingAuthTokenError } from '../../missing-auth-token-error';
 import { DevtoolsError } from '../../devtools-api/devtools-error';
 import { AbortError } from '../../devtools-api/abort-error';
+import { AgentAuthError } from '../../auth-error';
 import { failureReason, logAiStage } from '../../refactoring/ai-telemetry';
 import { mockConfiguration, restoreDefaultConfiguration, setMockGitRepositories, clearMockGitRepositories, setMockExtensionForTelemetry, resetMockExtensionForTelemetry, getWebviewMessageHandler, resetWebviewPanelMocks } from '../setup';
 import { createMockExtensionContext } from '../mocks/mock-extension-context';
@@ -32,6 +33,7 @@ suite('AI Telemetry Test Suite', () => {
       { name: 'MissingAuthTokenError', error: new MissingAuthTokenError(), expected: 'auth' },
       { name: 'DevtoolsError 401', error: new DevtoolsError({ message: 'Unauthorized', status: 401 }), expected: 'auth' },
       { name: 'DevtoolsError 403', error: new DevtoolsError({ message: 'Forbidden', status: 403 }), expected: 'auth' },
+      { name: 'AgentAuthError', error: new AgentAuthError('CodeScene authentication failed: access token is invalid or expired.'), expected: 'auth' },
       { name: 'offline error', error: new Error('java.net.ConnectException'), expected: 'offline' },
       { name: 'generic Error', error: new Error('Something went wrong'), expected: 'agent-error' },
     ];

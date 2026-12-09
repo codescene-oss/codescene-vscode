@@ -1,5 +1,5 @@
 export class MissingAuthTokenError extends Error {
-  constructor() {
-    super('Token not available for refactoring operation');
+  constructor(message = 'Token not available for refactoring operation') {
+    super(message);
   }
 }

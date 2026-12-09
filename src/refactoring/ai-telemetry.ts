@@ -3,7 +3,7 @@ import { RefactoringRequest } from './request';
 import Telemetry from '../telemetry';
 import { acquireGitApi, getRepoRootPath } from '../git-utils';
 import { AgentTimeoutError } from './agent-process';
-import { MissingAuthTokenError } from '../missing-auth-token-error';
+import { isAuthError } from '../auth-error';
 import { DevtoolsError } from '../devtools-api/devtools-error';
 import { DevtoolsAPI } from '../devtools-api';
 
@@ -31,20 +31,17 @@ export function logAiStage(request: RefactoringRequest, stage: string, extra?: a
   });
 }
 
+function isForbidden(error: unknown): boolean {
+  return error instanceof DevtoolsError && error.status === 403;
+}
+
 export function failureReason(error: unknown): string {
   if (error instanceof AgentTimeoutError) {
     return 'timeout';
   }
 
-  if (error instanceof MissingAuthTokenError) {
+  if (isAuthError(error) || isForbidden(error)) {
     return 'auth';
-  }
-
-  if (error instanceof DevtoolsError) {
-    const status = (error as any).status;
-    if (status === 401 || status === 403) {
-      return 'auth';
-    }
   }
 
   if (DevtoolsAPI.isOfflineError(error)) {
