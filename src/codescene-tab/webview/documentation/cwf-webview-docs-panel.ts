@@ -96,7 +96,7 @@ export class CodeSceneCWFDocsTabPanel implements Disposable {
         }
       },
       'open-settings': async () => {
-        Telemetry.logUsage('code-health-monitor/open-settings');
+        Telemetry.logUsage('code-health-monitor-open-settings');
         try {
           await vscode.commands.executeCommand(
             'workbench.action.openWorkspaceSettings',

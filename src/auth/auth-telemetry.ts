@@ -6,11 +6,11 @@ export interface AuthTelemetryEvent {
 }
 
 export function signInFailed(code: AuthErrorCode | undefined): AuthTelemetryEvent {
-  return { name: 'auth/sign-in-failed', data: { 'error-code': code ?? 'unknown' } };
+  return { name: 'auth-sign-in-failed', data: { 'error-code': code ?? 'unknown' } };
 }
 
 export function reauthorizeFailed(code: AuthErrorCode | undefined): AuthTelemetryEvent {
-  return { name: 'auth/reauthorize-failed', data: { 'error-code': code ?? 'unknown' } };
+  return { name: 'auth-reauthorize-failed', data: { 'error-code': code ?? 'unknown' } };
 }
 
 function signedInData(status: AuthStatus): Record<string, unknown> | undefined {
@@ -20,7 +20,7 @@ function signedInData(status: AuthStatus): Record<string, unknown> | undefined {
 export function signInOutcome(previous: AuthStatus | null, next: AuthStatus): AuthTelemetryEvent | undefined {
   if (previous?.state !== 'signing-in' || next.state === 'signing-in') return undefined;
   const code = next.error?.code;
-  if (code === 'auth/cancelled') return { name: 'auth/sign-in-cancelled' };
+  if (code === 'auth/cancelled') return { name: 'auth-sign-in-cancelled' };
   if (code || next.state !== 'signed-in') return signInFailed(code);
-  return { name: 'auth/sign-in-completed', data: signedInData(next) };
+  return { name: 'auth-sign-in-completed', data: signedInData(next) };
 }

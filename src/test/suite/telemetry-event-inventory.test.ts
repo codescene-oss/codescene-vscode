@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
+import { schemaDefinitions } from '../contract/contract';
 
 const repoRoot = path.resolve(__dirname, '../../..');
 
@@ -34,7 +35,7 @@ function extractDirectLogUsageCalls(content: string, events: Set<string>): void 
 }
 
 function extractAuthOutcomeEvents(content: string, events: Set<string>): void {
-  const regex = /name: '(auth\/[^']+)'/g;
+  const regex = /name: '(auth-[^']+)'/g;
   let match: RegExpExecArray | null;
   while ((match = regex.exec(content)) !== null) {
     events.add(match[1]);
@@ -52,10 +53,10 @@ function extractAiStageEvents(content: string, file: string, events: Set<string>
       const stage = stageMatch[1];
       const isGoalFix = file.endsWith(path.normalize('refactoring/goal-fix.ts'));
       if (isGoalFix) {
-        events.add(`ai/fix-task/${stage}`);
+        events.add(`ai-fix-task-${stage}`);
       } else {
-        events.add(`ai/refactor/${stage}`);
-        events.add(`ai/fix-task/${stage}`);
+        events.add(`ai-refactor-${stage}`);
+        events.add(`ai-fix-task-${stage}`);
       }
     }
   }
@@ -69,9 +70,14 @@ function extractPanelStageEvents(content: string, events: Set<string>): void {
     const stageRegex = /'([a-z-]+)'/g;
     let stageMatch: RegExpExecArray | null;
     while ((stageMatch = stageRegex.exec(arg)) !== null) {
-      events.add(`ai/refactor/${stageMatch[1]}`);
+      events.add(`ai-refactor-${stageMatch[1]}`);
     }
   }
+}
+
+function extractSessionStarted(content: string, events: Set<string>): void {
+  const match = /const SESSION_STARTED = '([^']+)'/.exec(content);
+  if (match) events.add(match[1]);
 }
 
 function checkNonLiteralLogUsage(content: string, file: string, relativePath: string, allowedFiles: string[], violations: string[]): void {
@@ -102,6 +108,7 @@ function extractEventNames(): { events: string[]; violations: string[] } {
     const relativePath = path.relative(srcDir, file);
 
     extractDirectLogUsageCalls(content, events);
+    extractSessionStarted(content, events);
 
     if (file === path.join(srcDir, 'auth', 'auth-telemetry.ts')) {
       extractAuthOutcomeEvents(content, events);
@@ -115,35 +122,66 @@ function extractEventNames(): { events: string[]; violations: string[] } {
   return { events: Array.from(events).sort(), violations };
 }
 
-const EXPECTED = [
-  'session/started',
-  'session/ended',
-  'auth/sign-in-started',
-  'auth/sign-in-completed',
-  'auth/sign-in-cancelled',
-  'auth/sign-in-failed',
-  'auth/reauthorize-started',
-  'auth/reauthorize-failed',
-  'auth/sign-out',
-  'auth/pat-set',
-  'auth/pat-removed',
-  'code-health-monitor/visibility',
-  'code-health-monitor/open-settings',
-  'code-health-monitor/open-link',
-  'code-health-rules/create-template',
-  'code-health-rules/check',
-  'docs/open-interactive-panel',
-  'docs/open-code-health',
-  ...['requested', 'agent-invoked', 'suggestion-produced', 'no-suggestion', 'cancelled', 'failed', 'presented', 'diff-shown', 'copied', 'applied', 'discarded'].map(
-    (s) => `ai/refactor/${s}`
-  ),
-  ...['requested', 'agent-invoked', 'suggestion-produced', 'no-suggestion', 'cancelled', 'failed', 'applied', 'undone'].map((s) => `ai/fix-task/${s}`),
-].sort();
+const AI_REFACTOR_STAGES = ['requested', 'agent-invoked', 'suggestion-produced', 'no-suggestion', 'cancelled', 'failed', 'presented', 'diff-shown', 'copied', 'applied', 'discarded'];
+const AI_FIX_TASK_STAGES = ['requested', 'agent-invoked', 'suggestion-produced', 'no-suggestion', 'cancelled', 'failed', 'applied', 'undone'];
+
+/** The name each event had on the wire before it was sent by its catalog name, and that catalog name. */
+const RENAMED: Array<[string, string]> = [
+  ['vscode/session/started', 'session-started'],
+  ['vscode/session/ended', 'session-ended'],
+  ['vscode/auth/sign-in-started', 'auth-sign-in-started'],
+  ['vscode/auth/sign-in-completed', 'auth-sign-in-completed'],
+  ['vscode/auth/sign-in-cancelled', 'auth-sign-in-cancelled'],
+  ['vscode/auth/sign-in-failed', 'auth-sign-in-failed'],
+  ['vscode/auth/reauthorize-started', 'auth-reauthorize-started'],
+  ['vscode/auth/reauthorize-failed', 'auth-reauthorize-failed'],
+  ['vscode/auth/sign-out', 'auth-sign-out'],
+  ['vscode/auth/pat-set', 'auth-pat-set'],
+  ['vscode/auth/pat-removed', 'auth-pat-removed'],
+  ['vscode/code-health-monitor/visibility', 'code-health-monitor-visibility'],
+  ['vscode/code-health-monitor/open-settings', 'code-health-monitor-open-settings'],
+  ['vscode/code-health-monitor/open-link', 'code-health-monitor-open-link'],
+  ['vscode/code-health-rules/create-template', 'code-health-rules-create-template'],
+  ['vscode/code-health-rules/check', 'code-health-rules-check'],
+  ['vscode/docs/open-interactive-panel', 'docs-open-interactive-panel'],
+  ['vscode/docs/open-code-health', 'docs-open-code-health'],
+  ...AI_REFACTOR_STAGES.map((s): [string, string] => [`vscode/ai/refactor/${s}`, `ai-refactor-${s}`]),
+  ...AI_FIX_TASK_STAGES.map((s): [string, string] => [`vscode/ai/fix-task/${s}`, `ai-fix-task-${s}`]),
+];
+
+const EXPECTED = RENAMED.map(([, name]) => name).sort();
+
+/** cs-ide's stored name of a catalog name (codescene.devtools.ide.telemetry-names/wire-name). */
+function storedName(eventName: string): string {
+  return `ide-vscode-${eventName}`;
+}
+
+/** cs-ide's stored name of an old `vscode/<domain>/<action>` name, through its legacy mapping. */
+function legacyStoredName(oldName: string): string {
+  const [editor, ...rest] = oldName.split('/');
+  assert.strictEqual(editor, 'vscode');
+  return storedName(rest.join('-'));
+}
 
 suite('Telemetry event inventory', () => {
   test('extracts exactly the expected set of event names', () => {
     const { events } = extractEventNames();
     assert.deepStrictEqual(events, EXPECTED);
+  });
+
+  test('every event sent is a catalog key, and every catalog event is sent', () => {
+    const catalog = Object.keys(schemaDefinitions('telemetry-events.json')).sort();
+    assert.deepStrictEqual(EXPECTED, catalog);
+  });
+
+  test('every event name is in the catalog key format', () => {
+    for (const name of EXPECTED) assert.match(name, /^[a-z0-9]+(-[a-z0-9]+)*$/);
+  });
+
+  test('a renamed event keeps the name cs-ide stores it under', () => {
+    for (const [oldName, name] of RENAMED) {
+      assert.strictEqual(storedName(name), legacyStoredName(oldName), `${oldName} -> ${name}`);
+    }
   });
 
   test('the guard allows non-literal call sites only in the telemetry plumbing', () => {

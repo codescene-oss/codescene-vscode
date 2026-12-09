@@ -107,12 +107,12 @@ suite('CodeSceneCWFDocsTabPanel Test Suite', () => {
     assert.strictEqual(executedCommands[0].args[0], '@ext:CodeScene.codescene-vscode');
   });
 
-  test('open-settings reports code-health-monitor/open-settings', async () => {
+  test('open-settings reports code-health-monitor-open-settings', async () => {
     primeDocsPanel();
     const handler = getWebviewMessageHandler();
     await handler!({ messageType: 'open-settings' });
 
-    assert.deepStrictEqual(logged.map((e) => e.name), ['code-health-monitor/open-settings']);
+    assert.deepStrictEqual(logged.map((e) => e.name), ['code-health-monitor-open-settings']);
   });
 
   test('open-settings falls back to user settings when workspace settings fail', async () => {

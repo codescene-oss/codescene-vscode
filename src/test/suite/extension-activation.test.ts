@@ -7,7 +7,9 @@ import { DevtoolsAPI } from '../../devtools-api';
 import { activate, deactivate } from '../../extension-impl';
 import { createMockExtensionContext } from '../mocks/mock-extension-context';
 import Telemetry from '../../telemetry';
-import { mockConfiguration, restoreDefaultConfiguration } from '../setup';
+import { mockConfiguration, restoreDefaultConfiguration, resetMockExtensionForTelemetry, setMockExtensionForTelemetry } from '../setup';
+
+const EXTENSION_ID = 'CodeScene.codescene-vscode';
 
 function projectRoot(): string {
   return path.join(__dirname, '../../..');
@@ -19,7 +21,7 @@ function createActivationContext(extensionPath?: string) {
     (context as any).extensionPath = extensionPath;
   }
   (context as any).extension = {
-    id: 'CodeScene.codescene-vscode',
+    id: EXTENSION_ID,
     packageJSON: { version: '0.28.2' },
   };
   (context as any).workspaceState = {
@@ -84,6 +86,7 @@ suite('Extension Activation Test Suite', function () {
     setup(() => {
       capturedEvents = [];
       postResolvers = [];
+      setMockExtensionForTelemetry({ id: EXTENSION_ID });
       originalPostTelemetry = DevtoolsAPI.postTelemetry;
       DevtoolsAPI.postTelemetry = async (event: any) => {
         if (postResolvers.length > 0) {
@@ -101,6 +104,7 @@ suite('Extension Activation Test Suite', function () {
 
     teardown(async () => {
       DevtoolsAPI.postTelemetry = originalPostTelemetry;
+      resetMockExtensionForTelemetry();
       postResolvers.forEach((r) => r());
       postResolvers = [];
       restoreDefaultConfiguration();
@@ -194,14 +198,14 @@ suite('Extension Activation Test Suite', function () {
 
       Telemetry.resetForTests();
       (Telemetry as any).sessionStartSent = true;
-      (Telemetry as any)._instance = new Telemetry({ id: 'test', packageJSON: { version: '1.0.0' } } as any);
+      (Telemetry as any)._instance = new Telemetry({ id: EXTENSION_ID, packageJSON: { version: '1.0.0' } } as any);
 
       Telemetry.routing.hold();
       Telemetry.logUsage('held-event');
       await new Promise((resolve) => setTimeout(resolve, 100));
 
       assert.strictEqual(
-        capturedEvents.filter((e) => e['event-name']?.includes('/held-event')).length,
+        capturedEvents.filter((e) => e['event-name'] === 'held-event').length,
         0,
         'Event should be held'
       );
@@ -210,12 +214,12 @@ suite('Extension Activation Test Suite', function () {
       await new Promise((resolve) => setTimeout(resolve, 100));
 
       assert.ok(
-        capturedEvents.some((e) => e['event-name']?.includes('/held-event')),
+        capturedEvents.some((e) => e['event-name'] === 'held-event'),
         'Held event should be released'
       );
       assert.ok(
-        capturedEvents.some((e) => e['event-name']?.includes('/session/ended')),
-        'session/ended should be captured'
+        capturedEvents.some((e) => e['event-name'] === 'session-ended'),
+        'session-ended should be captured'
       );
     });
 
@@ -231,8 +235,8 @@ suite('Extension Activation Test Suite', function () {
 
       await new Promise((resolve) => setTimeout(resolve, 500));
 
-      const sessionStarted = capturedEvents.filter((e) => e['event-name']?.includes('/session/started'));
-      assert.strictEqual(sessionStarted.length, 1, `session/started should be logged once`);
+      const sessionStarted = capturedEvents.filter((e) => e['event-name'] === 'session-started');
+      assert.strictEqual(sessionStarted.length, 1, `session-started should be logged once`);
     });
 
     test('turning telemetry off and on again does not emit a second session-started', async function () {
@@ -246,19 +250,19 @@ suite('Extension Activation Test Suite', function () {
 
       await new Promise((resolve) => setTimeout(resolve, 500));
 
-      const firstCount = capturedEvents.filter((e) => e['event-name']?.includes('/session/started')).length;
-      assert.strictEqual(firstCount, 1, 'session/started should be logged once initially');
+      const firstCount = capturedEvents.filter((e) => e['event-name'] === 'session-started').length;
+      assert.strictEqual(firstCount, 1, 'session-started should be logged once initially');
 
       (Telemetry as any)._instance?.dispose();
       (Telemetry as any)._instance = undefined;
 
-      const extension = { id: 'codescene.codescene-vscode', packageJSON: { version: '1.0.0' } } as any;
+      const extension = { id: EXTENSION_ID, packageJSON: { version: '1.0.0' } } as any;
       (Telemetry as any)._instance = new Telemetry(extension);
 
       await new Promise((resolve) => setTimeout(resolve, 500));
 
-      const secondCount = capturedEvents.filter((e) => e['event-name']?.includes('/session/started')).length;
-      assert.strictEqual(secondCount, 1, 'session/started should still be logged only once after re-enabling');
+      const secondCount = capturedEvents.filter((e) => e['event-name'] === 'session-started').length;
+      assert.strictEqual(secondCount, 1, 'session-started should still be logged only once after re-enabling');
     });
   });
 });

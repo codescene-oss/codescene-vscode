@@ -27,25 +27,25 @@ suite('signInOutcome', () => {
       name: 'completion',
       previous: authStatusFixture('signing-in'),
       next: authStatusFixture('signed-in-oauth'),
-      expected: { name: 'auth/sign-in-completed', data: { 'user-id': '1234' } },
+      expected: { name: 'auth-sign-in-completed', data: { 'user-id': '1234' } },
     },
     {
       name: 'cancellation',
       previous: authStatusFixture('signing-in'),
       next: cancelled,
-      expected: { name: 'auth/sign-in-cancelled' },
+      expected: { name: 'auth-sign-in-cancelled' },
     },
     {
       name: 'timeout',
       previous: authStatusFixture('signing-in'),
       next: authStatusFixture('signed-out-timeout'),
-      expected: { name: 'auth/sign-in-failed', data: { 'error-code': 'auth/timeout' } },
+      expected: { name: 'auth-sign-in-failed', data: { 'error-code': 'auth/timeout' } },
     },
     {
       name: 'sign-out without an error code',
       previous: authStatusFixture('signing-in'),
       next: authStatusFixture('signed-out'),
-      expected: { name: 'auth/sign-in-failed', data: { 'error-code': 'unknown' } },
+      expected: { name: 'auth-sign-in-failed', data: { 'error-code': 'unknown' } },
     },
   ];
 
@@ -58,15 +58,15 @@ suite('signInOutcome', () => {
 
 suite('every auth event name matches the C3 catalogue', () => {
   const c3AuthNames = [
-    'auth/sign-in-started',
-    'auth/sign-in-completed',
-    'auth/sign-in-cancelled',
-    'auth/sign-in-failed',
-    'auth/reauthorize-failed',
-    'auth/reauthorize-started',
-    'auth/sign-out',
-    'auth/pat-set',
-    'auth/pat-removed',
+    'auth-sign-in-started',
+    'auth-sign-in-completed',
+    'auth-sign-in-cancelled',
+    'auth-sign-in-failed',
+    'auth-reauthorize-failed',
+    'auth-reauthorize-started',
+    'auth-sign-out',
+    'auth-pat-set',
+    'auth-pat-removed',
   ];
 
   const producedNames = [
@@ -82,11 +82,11 @@ suite('every auth event name matches the C3 catalogue', () => {
   ];
 
   const directLogUsageNames = [
-    'auth/sign-in-started',
-    'auth/reauthorize-started',
-    'auth/sign-out',
-    'auth/pat-set',
-    'auth/pat-removed',
+    'auth-sign-in-started',
+    'auth-reauthorize-started',
+    'auth-sign-out',
+    'auth-pat-set',
+    'auth-pat-removed',
   ];
 
   test('every produced name is in the C3 catalogue', () => {
@@ -104,30 +104,30 @@ suite('every auth event name matches the C3 catalogue', () => {
   });
 
   test('signInFailed produces auth/sign-in-failed', () => {
-    assert.strictEqual(signInFailed('auth/timeout').name, 'auth/sign-in-failed');
-    assert.strictEqual(signInFailed(undefined).name, 'auth/sign-in-failed');
+    assert.strictEqual(signInFailed('auth/timeout').name, 'auth-sign-in-failed');
+    assert.strictEqual(signInFailed(undefined).name, 'auth-sign-in-failed');
   });
 
   test('reauthorizeFailed produces auth/reauthorize-failed', () => {
-    assert.strictEqual(reauthorizeFailed('auth/timeout').name, 'auth/reauthorize-failed');
-    assert.strictEqual(reauthorizeFailed(undefined).name, 'auth/reauthorize-failed');
+    assert.strictEqual(reauthorizeFailed('auth/timeout').name, 'auth-reauthorize-failed');
+    assert.strictEqual(reauthorizeFailed(undefined).name, 'auth-reauthorize-failed');
   });
 
   test('signInOutcome produces the correct auth names', () => {
     assert.strictEqual(
       signInOutcome(authStatusFixture('signing-in'), authStatusFixture('signed-in-oauth'))?.name,
-      'auth/sign-in-completed'
+      'auth-sign-in-completed'
     );
     assert.strictEqual(
       signInOutcome(authStatusFixture('signing-in'), {
         ...authStatusFixture('signed-out'),
         error: { code: 'auth/cancelled', message: 'Sign-in was cancelled.' },
       })?.name,
-      'auth/sign-in-cancelled'
+      'auth-sign-in-cancelled'
     );
     assert.strictEqual(
       signInOutcome(authStatusFixture('signing-in'), authStatusFixture('signed-out-timeout'))?.name,
-      'auth/sign-in-failed'
+      'auth-sign-in-failed'
     );
   });
 });

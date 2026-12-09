@@ -112,6 +112,7 @@ export async function activate(context: vscode.ExtensionContext) {
   try {
     const ideServer = createBundledIdeServer(context.extensionPath);
     DevtoolsAPI.init(ideServer.binaryPath, context, ideServer);
+    connectTelemetryContext(context, ideServer);
     void ideServer.start();
     await Telemetry.init(context);
     registerExtensionUi(context);
@@ -123,6 +124,11 @@ export async function activate(context: vscode.ExtensionContext) {
     CsExtensionState.setAnalysisState({ state: 'error', error });
     reportError({ context: 'Unable to start extension', e });
   }
+}
+
+function connectTelemetryContext(context: vscode.ExtensionContext, ideServer: CsIdeServerClient) {
+  ideServer.setTelemetryContextProvider(() => Telemetry.telemetryContext());
+  context.subscriptions.push(Telemetry.onDidChangeContext(() => ideServer.refreshTelemetryContext()));
 }
 
 function setupCodeLensProviders(context: vscode.ExtensionContext) {

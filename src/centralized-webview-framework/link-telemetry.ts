@@ -57,7 +57,7 @@ export function recordLinkClick(message: unknown): boolean {
   if (typeof url === 'string') {
     const host = allowedLinkHost(url);
     if (host !== undefined) {
-      Telemetry.logUsage('code-health-monitor/open-link', { host });
+      Telemetry.logUsage('code-health-monitor-open-link', { host });
     }
   }
 

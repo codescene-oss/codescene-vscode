@@ -20,11 +20,26 @@ import { DevtoolsAPI } from '../../devtools-api';
 import { CsIdeServerClient } from '../../devtools-api/ide-server-client';
 import { ReviewPipeline, ReviewPipelinePresentation } from '../../review/review-pipeline';
 import Telemetry from '../../telemetry';
-import { assertCasing, fixture, loadManifest, manifestEntry, schemaDefinition, validate } from '../contract/contract';
+import {
+  assertCasing,
+  fixture,
+  loadManifest,
+  manifestEntry,
+  schemaDefinition,
+  schemaDefinitions,
+  validate,
+} from '../contract/contract';
 import { authStatusFixture } from '../fixtures/auth/auth-fixtures';
 import { createMockExtensionContext } from '../mocks/mock-extension-context';
 import { TestTextDocument } from '../mocks/test-text-document';
-import { mockConfiguration, restoreDefaultConfiguration, setMockExtensionForTelemetry, resetMockExtensionForTelemetry } from '../setup';
+import {
+  mockConfiguration,
+  restoreDefaultConfiguration,
+  setMockExtensionForTelemetry,
+  resetMockExtensionForTelemetry,
+  setMockTelemetryLevel,
+  resetMockTelemetryLevel,
+} from '../setup';
 
 const replayServer = path.join(__dirname, '../fixtures/contract-replay-server.js');
 const REPO = '/fake/repo';
@@ -43,8 +58,21 @@ type Variants = Record<string, () => unknown>;
 const notSentByVsCode: Record<string, string> = {
   'cs-ide/auth': 'license check: VS Code resolves its license through auth-status',
   'cs-ide/features': 'VS Code does not probe feature availability; the objectives snapshot carries its own off state',
-  'cs-ide/telemetry-context': 'VS Code does not yet hand cs-ide the context for its own telemetry, so cs-ide sends no events of its own',
 };
+
+/** The envelope every event carries; cs-ide also reads event-time, which the envelope schema leaves open. */
+function envelopeKeys(): Set<string> {
+  return new Set([...Object.keys(schemaDefinition('telemetry-event.json', 'TelemetryEvent').properties), 'event-time']);
+}
+
+/** The event is a catalog key and its other properties are exactly what the catalog allows for it. */
+function assertCatalogEvent(event: Record<string, unknown>): void {
+  const name = event['event-name'] as string;
+  assert.ok(name in schemaDefinitions('telemetry-events.json'), `${name} is not in the event catalog`);
+  const envelope = envelopeKeys();
+  const properties = Object.fromEntries(Object.entries(event).filter(([key]) => !envelope.has(key)));
+  validate('telemetry-events.json', name, properties);
+}
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -113,24 +141,41 @@ suite('Contract outbound params Test Suite', () => {
   // Event properties as the extension's call sites hand them to Telemetry.logUsage.
   const telemetryCallSites: Variants = {
     'all inputs: user id, internal and call-site data': telemetryEnvironment(everyTelemetryInput, () =>
-      Telemetry.logUsage('docs/open-interactive-panel', { source: 'codelens', category: 'complex-method' })
+      Telemetry.logUsage('docs-open-interactive-panel', { source: 'codelens', category: 'complex-method' })
     ),
     'optional inputs missing: no user id, not internal, no data': telemetryEnvironment(noTelemetryInput, () =>
-      Telemetry.logUsage('session/started')
+      Telemetry.logUsage('session-started')
     ),
     'call site: ai/refactor/requested': telemetryEnvironment(noTelemetryInput, () =>
-      Telemetry.logUsage('ai/refactor/requested', { source: 'codelens', traceId: 'trace-1', skipCache: true })
+      Telemetry.logUsage('ai-refactor-requested', { source: 'codelens', traceId: 'trace-1', skipCache: true })
     ),
     'call site: sign-in failure': telemetryEnvironment(noTelemetryInput, () =>
-      Telemetry.logUsage('auth/sign-in-failed', { 'error-code': 'auth/timeout' })
+      Telemetry.logUsage('auth-sign-in-failed', { 'error-code': 'auth/timeout' })
     ),
     'call site: with session id and repository paths': telemetryEnvironment(noTelemetryInput, () => {
       (Telemetry as any).sessionId = 'session-123';
-      return Telemetry.logUsage('test-event', { 'repository-paths': ['/repo1', '/repo2'] });
+      return Telemetry.logUsage('code-health-rules-check', { 'repository-paths': ['/repo1', '/repo2'] });
     }),
     'call site: goal fix applied': telemetryEnvironment(noTelemetryInput, () =>
-      Telemetry.logUsage('ai/fix-task/applied', { traceId: 'trace-1', goalId: 123, outcome: 'reached' })
+      Telemetry.logUsage('ai-fix-task-applied', { traceId: 'trace-1', goalId: 123, outcome: 'reached' })
     ),
+  };
+
+  // The context the extension hands cs-ide, as extension-impl wires Telemetry to the client, sent before the next review.
+  const telemetryContextCallSites: Variants = {
+    'all inputs: internal user, telemetry on': telemetryEnvironment(everyTelemetryInput, async () => {
+      client.refreshTelemetryContext();
+      await DevtoolsAPI.scoreContent(REPO, 'src/file.ts', 'const a = 1;');
+    }),
+    'optional inputs missing: not internal, telemetry off': telemetryEnvironment(noTelemetryInput, async () => {
+      setMockTelemetryLevel('off');
+      try {
+        client.refreshTelemetryContext();
+        await DevtoolsAPI.scoreContent(REPO, 'src/file.ts', 'const a = 1;');
+      } finally {
+        resetMockTelemetryLevel();
+      }
+    }),
   };
 
   // ---- Review requests and notifications ----------------------------------------------------------------------
@@ -175,6 +220,7 @@ suite('Contract outbound params Test Suite', () => {
       },
     },
     { method: 'cs-ide/telemetry', variants: telemetryCallSites },
+    { method: 'cs-ide/telemetry-context', variants: telemetryContextCallSites },
     {
       method: 'cs-ide/reviewFiles',
       variants: {
@@ -262,8 +308,10 @@ suite('Contract outbound params Test Suite', () => {
     // Requests are answered with whatever the caller can decode; only what was sent matters here.
     await respond('cs-ide/review', fixture('review', 'minimal', 'wire'));
     await respond('cs-ide/telemetry', { status: 200 });
+    await respond('cs-ide/telemetry-context', fixture('telemetry-context-response', 'minimal', 'wire'));
+    const answered = ['cs-ide/review', 'cs-ide/telemetry', 'cs-ide/telemetry-context'];
     for (const { method } of cases) {
-      if (manifestEntry(method).kind === 'request' && !['cs-ide/review', 'cs-ide/telemetry'].includes(method)) {
+      if (manifestEntry(method).kind === 'request' && !answered.includes(method)) {
         await respond(method, null);
       }
     }
@@ -271,13 +319,16 @@ suite('Contract outbound params Test Suite', () => {
     originalStateProperties = Object.getOwnPropertyDescriptor(CsExtensionState, 'stateProperties');
     mockConfiguration('codescene', { enableTelemetry: true });
     (Telemetry as any).sessionId = 'test-session-123';
+    (Telemetry as any).extension = extension;
     installTelemetry();
+    client.setTelemetryContextProvider(() => Telemetry.telemetryContext());
   });
 
   suiteTeardown(() => {
     Telemetry.resetForTests();
     (Telemetry as any)._instance = undefined;
     (Telemetry as any).sessionId = undefined;
+    (Telemetry as any).extension = undefined;
     resetMockExtensionForTelemetry();
     delete process.env.X_CODESCENE_INTERNAL;
     if (originalStateProperties) Object.defineProperty(CsExtensionState, 'stateProperties', originalStateProperties);
@@ -298,6 +349,7 @@ suite('Contract outbound params Test Suite', () => {
 
           assertCasing(params, 'kebab');
           validate(ref.schema, ref.definition, params);
+          if (method === 'cs-ide/telemetry') assertCatalogEvent(params.event);
         });
       }
     });

@@ -2,7 +2,8 @@ import * as assert from 'assert';
 import * as os from 'os';
 import * as path from 'path';
 import vscode from 'vscode';
-import Telemetry from '../../telemetry';
+import Telemetry, { catalogEventName } from '../../telemetry';
+import { validate } from '../contract/contract';
 import { DevtoolsAPI } from '../../devtools-api';
 import { CsExtensionState } from '../../cs-extension-state';
 import { mockWorkspaceFolders, restoreDefaultWorkspaceFolders, createMockWorkspaceFolder, setMockExtensionForTelemetry, resetMockExtensionForTelemetry, mockConfiguration, restoreDefaultConfiguration, fireConfigurationChange, resetConfigurationListeners, setMockTelemetryLevel, resetMockTelemetryLevel } from '../setup';
@@ -320,7 +321,7 @@ suite('Telemetry routing with auth', () => {
     h.transport.respond('cs-ide/auth-configure', () => configure.promise);
 
     const loggedFrom = Date.now();
-    Telemetry.logUsage('session/started');
+    Telemetry.logUsage('session-started');
     const loggedTo = Date.now();
     const started = h.service.start();
     await wait(20);
@@ -332,7 +333,7 @@ suite('Telemetry routing with auth', () => {
     await started;
     await flushPromises();
 
-    assert.deepStrictEqual(sentNames(), ['vscode/session/started']);
+    assert.deepStrictEqual(sentNames(), ['session-started']);
     const eventTime = new Date(capturedEvents[0]['event-time']).getTime();
     assert.ok(eventTime >= loggedFrom && eventTime <= loggedTo, 'the event keeps the time it was logged at');
   });
@@ -340,12 +341,12 @@ suite('Telemetry routing with auth', () => {
   test('routing is ready once the start is handled when sign-in is disabled', async () => {
     const h = startHarness({ signInEnabled: false });
 
-    Telemetry.logUsage('session/started');
+    Telemetry.logUsage('session-started');
     await h.service.start();
     await flushPromises();
 
     assert.ok(!h.transport.methods().includes('cs-ide/auth-configure'));
-    assert.deepStrictEqual(sentNames(), ['vscode/session/started']);
+    assert.deepStrictEqual(sentNames(), ['session-started']);
   });
 
   test('routing is ready when auth-configure fails', async () => {
@@ -353,7 +354,7 @@ suite('Telemetry routing with auth', () => {
     const h = startHarness();
     h.transport.respond('cs-ide/auth-configure', () => configure.promise);
 
-    Telemetry.logUsage('session/started');
+    Telemetry.logUsage('session-started');
     const started = h.service.start();
     await flushPromises();
     assert.deepStrictEqual(sentNames(), []);
@@ -362,21 +363,21 @@ suite('Telemetry routing with auth', () => {
     await started;
     await flushPromises();
 
-    assert.deepStrictEqual(sentNames(), ['vscode/session/started']);
+    assert.deepStrictEqual(sentNames(), ['session-started']);
   });
 
   test('the bound releases events when auth-configure never settles', async () => {
     const h = startHarness();
     h.transport.respond('cs-ide/auth-configure', () => new Promise(() => {}));
 
-    Telemetry.logUsage('session/started');
+    Telemetry.logUsage('session-started');
     void h.service.start();
     await flushPromises();
     assert.deepStrictEqual(sentNames(), []);
 
     await wait(boundMs + 100);
 
-    assert.deepStrictEqual(sentNames(), ['vscode/session/started']);
+    assert.deepStrictEqual(sentNames(), ['session-started']);
   });
 
   const restarts: Array<{ name: string; restart: (h: Harness) => void }> = [
@@ -408,7 +409,7 @@ suite('Telemetry routing with auth', () => {
       await flushPromises();
       await flushPromises();
 
-      assert.deepStrictEqual(sentNames(), ['vscode/after-restart']);
+      assert.deepStrictEqual(sentNames(), ['after-restart']);
     });
   });
 
@@ -424,7 +425,7 @@ suite('Telemetry routing with auth', () => {
     Telemetry.logUsage('after-settings-change');
     await flushPromises();
 
-    assert.deepStrictEqual(sentNames(), ['vscode/after-settings-change']);
+    assert.deepStrictEqual(sentNames(), ['after-settings-change']);
     configure.resolve(authStatusFixture('signed-out'));
   });
 });
@@ -512,8 +513,8 @@ suite('Session lifecycle', () => {
     await endPromise;
 
     assert.strictEqual(capturedEvents.length, 2, 'Both events should be captured');
-    assert.strictEqual(capturedEvents[0]['event-name'], 'vscode/test-event');
-    assert.strictEqual(capturedEvents[1]['event-name'], 'vscode/session/ended');
+    assert.strictEqual(capturedEvents[0]['event-name'], 'test-event');
+    assert.strictEqual(capturedEvents[1]['event-name'], 'session-ended');
   });
 
   test('endSession times out after the bound when events never settle', async () => {
@@ -567,9 +568,9 @@ suite('Session lifecycle', () => {
     await Telemetry.endSession(50);
 
     assert.ok(capturedEvents.length > 0, 'Events should be released');
-    assert.strictEqual(capturedEvents[0]['event-name'], 'vscode/held-event');
-    const endedEvent = capturedEvents.find((e) => e['event-name'] === 'vscode/session/ended');
-    assert.ok(endedEvent, 'session/ended should be captured');
+    assert.strictEqual(capturedEvents[0]['event-name'], 'held-event');
+    const endedEvent = capturedEvents.find((e) => e['event-name'] === 'session-ended');
+    assert.ok(endedEvent, 'session-ended should be captured');
   });
 });
 
@@ -647,7 +648,7 @@ suite('Session rule', () => {
         Telemetry.routing.close();
         Telemetry.logUsage('x');
       },
-      expected: ['vscode/session/started', 'vscode/x', 'vscode/session/ended'],
+      expected: ['session-started', 'x', 'session-ended'],
     },
     {
       name: 'disabled for the whole session: nothing',
@@ -664,7 +665,7 @@ suite('Session rule', () => {
         setTelemetry(true);
         Telemetry.logUsage('x');
       },
-      expected: ['vscode/session/started', 'vscode/x', 'vscode/session/ended'],
+      expected: ['session-started', 'x', 'session-ended'],
     },
     {
       name: 'off and on again: one start',
@@ -674,7 +675,7 @@ suite('Session rule', () => {
         setTelemetry(false);
         setTelemetry(true);
       },
-      expected: ['vscode/session/started', 'vscode/session/ended'],
+      expected: ['session-started', 'session-ended'],
     },
     {
       name: 'setting off while the start is held, then on again',
@@ -684,7 +685,7 @@ suite('Session rule', () => {
         Telemetry.routing.close();
         setTelemetry(true);
       },
-      expected: ['vscode/session/started', 'vscode/session/ended'],
+      expected: ['session-started', 'session-ended'],
     },
     {
       name: 'VS Code telemetry level off at init: no start, no end',
@@ -704,7 +705,7 @@ suite('Session rule', () => {
         setMockTelemetryLevel('all');
         Telemetry.logUsage('x');
       },
-      expected: ['vscode/session/started', 'vscode/x', 'vscode/session/ended'],
+      expected: ['session-started', 'x', 'session-ended'],
     },
   ];
 
@@ -767,10 +768,108 @@ suite('Session rule', () => {
     await settle();
 
     const eventNames = names();
-    const hasStart = eventNames.includes('vscode/session/started');
-    const hasEnd = eventNames.includes('vscode/session/ended');
+    const hasStart = eventNames.includes('session-started');
+    const hasEnd = eventNames.includes('session-ended');
 
-    assert.strictEqual(hasStart, false, 'session/started should have been dropped');
-    assert.strictEqual(hasEnd, false, 'session/ended should not be sent when start was dropped');
+    assert.strictEqual(hasStart, false, 'session-started should have been dropped');
+    assert.strictEqual(hasEnd, false, 'session-ended should not be sent when start was dropped');
+  });
+});
+
+suite('Telemetry context for cs-ide', () => {
+  const extension = { id: 'codescene.codescene-vscode', packageJSON: { version: '1.2.3' } };
+  let originalInstance: any;
+
+  setup(() => {
+    originalInstance = (Telemetry as any)._instance;
+    mockConfiguration('codescene', { enableTelemetry: true });
+    setMockExtensionForTelemetry(extension);
+    (Telemetry as any).sessionId = 'context-session';
+    (Telemetry as any).extension = extension;
+    (Telemetry as any)._instance = new Telemetry(extension as any);
+  });
+
+  teardown(() => {
+    (Telemetry as any)._instance?.dispose();
+    (Telemetry as any)._instance = originalInstance;
+    (Telemetry as any).sessionId = undefined;
+    (Telemetry as any).extension = undefined;
+    delete process.env.X_CODESCENE_INTERNAL;
+    resetMockTelemetryLevel();
+    resetMockExtensionForTelemetry();
+    restoreDefaultConfiguration();
+  });
+
+  test('carries the editor info and session id of the extension\'s own events, without ide-product', () => {
+    const context = Telemetry.telemetryContext();
+    assert.deepStrictEqual(context, {
+      'editor-type': 'vscode',
+      'editor-version': vscode.version,
+      'extension-version': '1.2.3',
+      'session-id': 'context-session',
+      'telemetry-enabled': true,
+    });
+    validate('wire.json', 'TelemetryContextParams', context);
+  });
+
+  test('marks an internal user as internal', () => {
+    process.env.X_CODESCENE_INTERNAL = '1';
+    assert.strictEqual(Telemetry.telemetryContext()?.internal, true);
+  });
+
+  test('is disabled when VS Code telemetry is off', () => {
+    setMockTelemetryLevel('off');
+    assert.strictEqual(Telemetry.telemetryContext()?.['telemetry-enabled'], false);
+  });
+
+  test('is disabled when the extension\'s telemetry setting is off', () => {
+    (Telemetry as any)._instance.dispose();
+    (Telemetry as any)._instance = undefined;
+    assert.strictEqual(Telemetry.telemetryContext()?.['telemetry-enabled'], false);
+  });
+
+  test('is absent before telemetry is initialized', () => {
+    (Telemetry as any).sessionId = undefined;
+    assert.strictEqual(Telemetry.telemetryContext(), undefined);
+  });
+
+  test('signals a change when VS Code telemetry consent changes', () => {
+    let changes = 0;
+    const subscription = Telemetry.onDidChangeContext(() => changes++);
+    try {
+      setMockTelemetryLevel('off');
+      assert.ok(changes > 0);
+    } finally {
+      subscription.dispose();
+    }
+  });
+
+  test('signals a change when the extension\'s telemetry setting changes', async () => {
+    resetConfigurationListeners();
+    const context = createMockExtensionContext('/test/telemetry-context');
+    (context as any).extension = extension;
+    await CsExtensionState.init(context);
+    await Telemetry.init(context);
+    let changes = 0;
+    const subscription = Telemetry.onDidChangeContext(() => changes++);
+    try {
+      mockConfiguration('codescene', { enableTelemetry: false });
+      fireConfigurationChange('codescene.enableTelemetry');
+      assert.strictEqual(changes, 1);
+      assert.strictEqual(Telemetry.telemetryContext()?.['telemetry-enabled'], false);
+    } finally {
+      subscription.dispose();
+      Telemetry.resetForTests();
+      resetConfigurationListeners();
+    }
+  });
+});
+
+suite('Catalog event names', () => {
+  test('strips only the extension id segment VS Code puts in front', () => {
+    assert.strictEqual(catalogEventName('codescene.codescene-vscode', 'codescene.codescene-vscode/auth-sign-in-started'), 'auth-sign-in-started');
+    assert.strictEqual(catalogEventName('codescene.codescene-vscode', 'auth-sign-in-started'), 'auth-sign-in-started');
+    assert.strictEqual(catalogEventName('codescene.codescene-vscode', 'other.ext/auth-sign-in-started'), 'other.ext/auth-sign-in-started');
+    assert.strictEqual(catalogEventName('codescene.codescene-vscode', 'codescene.codescene-vscode/a/b'), 'a/b');
   });
 });

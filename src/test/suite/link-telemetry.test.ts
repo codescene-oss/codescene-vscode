@@ -88,7 +88,7 @@ suite('Link telemetry', () => {
       {
         message: { messageType: 'open-link', payload: { url: 'https://codescene.io/docs' } },
         expectedReturn: true,
-        expectedLogged: [{ name: 'code-health-monitor/open-link', data: { host: 'codescene.io' } }],
+        expectedLogged: [{ name: 'code-health-monitor-open-link', data: { host: 'codescene.io' } }],
       },
       {
         message: { messageType: 'open-link', payload: { url: 'https://github.com/x' } },
@@ -387,7 +387,7 @@ suite('Link telemetry in webviews', () => {
 
         await send({ messageType: 'open-link', payload: { url: 'https://codescene.io/docs' } });
 
-        assert.deepStrictEqual(logged, [{ name: 'code-health-monitor/open-link', data: { host: 'codescene.io' } }]);
+        assert.deepStrictEqual(logged, [{ name: 'code-health-monitor-open-link', data: { host: 'codescene.io' } }]);
         assert.strictEqual(openExternalCalls.length, 0);
         assert.strictEqual(errorMessageCalls.length, 0);
         assert.strictEqual(executeCommandCalls.length, 0);

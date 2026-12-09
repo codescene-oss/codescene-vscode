@@ -97,7 +97,7 @@ export class AuthService implements vscode.Disposable {
     this.requestEmitter.fire();
     const epoch = this.loginEpoch;
     if (this.snapshot.status?.state === 'signing-in') this.signingInEpoch = epoch;
-    this.deps.logUsage('auth/sign-in-started');
+    this.deps.logUsage('auth-sign-in-started');
     try {
       const login = await this.rpc.login();
       if (epoch !== this.loginEpoch) return await this.abandonLogin(login['login-id']);
@@ -110,7 +110,7 @@ export class AuthService implements vscode.Disposable {
   async reauthorize(): Promise<void> {
     if (!this.enabled) return;
     if (!this.snapshot.status?.['reauthorize-needed']) return;
-    this.deps.logUsage('auth/reauthorize-started');
+    this.deps.logUsage('auth-reauthorize-started');
     try {
       const login = await this.rpc.reauthorize();
       this.reauthorizeLoginId = login['login-id'];
@@ -161,7 +161,7 @@ export class AuthService implements vscode.Disposable {
 
   async signOut(): Promise<void> {
     if (!this.enabled) return;
-    this.deps.logUsage('auth/sign-out');
+    this.deps.logUsage('auth-sign-out');
     this.applyStatus(await this.rpc.logout());
   }
 
@@ -180,7 +180,7 @@ export class AuthService implements vscode.Disposable {
     const login = status.login;
     if (!login) return;
     if (epoch !== this.loginEpoch) return this.abandonLogin(login['login-id']);
-    this.deps.logUsage('auth/sign-in-started');
+    this.deps.logUsage('auth-sign-in-started');
     await this.deps.openExternal(login['authorize-url']);
   }
 
@@ -204,12 +204,12 @@ export class AuthService implements vscode.Disposable {
       this.startFlow({ ...IDLE_FLOW, kind: 'sign-in' });
     }
     await this.deps.settings.setAccessToken(token);
-    this.deps.logUsage('auth/pat-set');
+    this.deps.logUsage('auth-pat-set');
   }
 
   async removeAccessToken(): Promise<void> {
     await this.deps.settings.setAccessToken(undefined);
-    this.deps.logUsage('auth/pat-removed');
+    this.deps.logUsage('auth-pat-removed');
   }
 
   async setRepo(repo: AuthRepo | null): Promise<void> {

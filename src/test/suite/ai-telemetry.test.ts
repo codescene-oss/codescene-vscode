@@ -156,9 +156,9 @@ suite('AI Telemetry Test Suite', () => {
           await request.promise;
 
           assert.strictEqual(capturedEvents.length, 3);
-          assert.strictEqual(capturedEvents[0]['event-name'], `vscode/ai/${name}/requested`);
-          assert.strictEqual(capturedEvents[1]['event-name'], `vscode/ai/${name}/agent-invoked`);
-          assert.strictEqual(capturedEvents[2]['event-name'], `vscode/ai/${name}/suggestion-produced`);
+          assert.strictEqual(capturedEvents[0]['event-name'], `ai-${name}-requested`);
+          assert.strictEqual(capturedEvents[1]['event-name'], `ai-${name}-agent-invoked`);
+          assert.strictEqual(capturedEvents[2]['event-name'], `ai-${name}-suggestion-produced`);
 
           const traceId = capturedEvents[0]['trace-id'];
           assert.ok(traceId, 'trace-id should be present');
@@ -190,7 +190,7 @@ suite('AI Telemetry Test Suite', () => {
           await request.promise;
 
           assert.strictEqual(capturedEvents.length, 3);
-          assert.strictEqual(capturedEvents[2]['event-name'], `vscode/ai/${name}/no-suggestion`);
+          assert.strictEqual(capturedEvents[2]['event-name'], `ai-${name}-no-suggestion`);
         });
 
         test('cancelled on abort', async () => {
@@ -220,7 +220,7 @@ suite('AI Telemetry Test Suite', () => {
           }
 
           assert.strictEqual(capturedEvents.length, 3);
-          assert.strictEqual(capturedEvents[2]['event-name'], `vscode/ai/${name}/cancelled`);
+          assert.strictEqual(capturedEvents[2]['event-name'], `ai-${name}-cancelled`);
         });
 
         test('failed with reason on error', async () => {
@@ -243,7 +243,7 @@ suite('AI Telemetry Test Suite', () => {
           }
 
           assert.strictEqual(capturedEvents.length, 3);
-          assert.strictEqual(capturedEvents[2]['event-name'], `vscode/ai/${name}/failed`);
+          assert.strictEqual(capturedEvents[2]['event-name'], `ai-${name}-failed`);
           assert.strictEqual(capturedEvents[2].reason, 'timeout');
           assert.ok(!capturedEvents[2].message, 'failed event should not contain error message');
           assert.ok(!capturedEvents[2].stack, 'failed event should not contain error stack');
@@ -273,7 +273,7 @@ suite('AI Telemetry Test Suite', () => {
           await promise1;
           await promise2;
 
-          const agentInvokedEvents = capturedEvents.filter((e) => e['event-name'] === `vscode/ai/${name}/agent-invoked`);
+          const agentInvokedEvents = capturedEvents.filter((e) => e['event-name'] === `ai-${name}-agent-invoked`);
           assert.strictEqual(agentInvokedEvents.length, 1);
         });
       });
@@ -301,7 +301,7 @@ suite('AI Telemetry Test Suite', () => {
       await request.promise;
 
       assert.strictEqual(capturedEvents.length, 3);
-      assert.strictEqual(capturedEvents[2]['event-name'], 'vscode/ai/fix-task/no-suggestion');
+      assert.strictEqual(capturedEvents[2]['event-name'], 'ai-fix-task-no-suggestion');
     });
 
     test('all stages share one trace-id', async () => {
@@ -544,7 +544,7 @@ suite('AI Telemetry Test Suite', () => {
 
       await new Promise((resolve) => setTimeout(resolve, 100));
 
-      const presentedEvents = capturedEvents.filter((e) => e['event-name']?.includes('/presented'));
+      const presentedEvents = capturedEvents.filter((e) => e['event-name']?.endsWith('-presented'));
       assert.strictEqual(presentedEvents.length, 1, 'Should emit presented once');
 
       capturedEvents = [];
@@ -553,7 +553,7 @@ suite('AI Telemetry Test Suite', () => {
 
       await new Promise((resolve) => setTimeout(resolve, 50));
 
-      const presentedAfterRender = capturedEvents.filter((e) => e['event-name']?.includes('/presented'));
+      const presentedAfterRender = capturedEvents.filter((e) => e['event-name']?.endsWith('-presented'));
       assert.strictEqual(presentedAfterRender.length, 0, 'Should not emit presented again on staleness re-render');
     });
 
@@ -580,7 +580,7 @@ suite('AI Telemetry Test Suite', () => {
 
       await new Promise((resolve) => setTimeout(resolve, 100));
 
-      const presentedEvents = capturedEvents.filter((e) => e['event-name']?.includes('/presented'));
+      const presentedEvents = capturedEvents.filter((e) => e['event-name']?.endsWith('-presented'));
       assert.strictEqual(presentedEvents.length, 0, 'Should not emit presented for no-suggestion');
     });
 
@@ -603,25 +603,25 @@ suite('AI Telemetry Test Suite', () => {
       handler!({ messageType: 'showDiff' });
       await new Promise((resolve) => setTimeout(resolve, 10));
 
-      let diffShownEvents = capturedEvents.filter((e) => e['event-name']?.includes('/diff-shown'));
+      let diffShownEvents = capturedEvents.filter((e) => e['event-name']?.endsWith('-diff-shown'));
       assert.strictEqual(diffShownEvents.length, 1, 'Should emit diff-shown on first action');
 
       handler!({ messageType: 'showDiff' });
       await new Promise((resolve) => setTimeout(resolve, 10));
 
-      diffShownEvents = capturedEvents.filter((e) => e['event-name']?.includes('/diff-shown'));
+      diffShownEvents = capturedEvents.filter((e) => e['event-name']?.endsWith('-diff-shown'));
       assert.strictEqual(diffShownEvents.length, 2, 'Should emit diff-shown on second action');
 
       handler!({ messageType: 'copyCode', payload: { code: 'test code' } });
       await new Promise((resolve) => setTimeout(resolve, 10));
 
-      const copiedEvents = capturedEvents.filter((e) => e['event-name']?.includes('/copied'));
+      const copiedEvents = capturedEvents.filter((e) => e['event-name']?.endsWith('-copied'));
       assert.strictEqual(copiedEvents.length, 1, 'Should emit copied on first action');
 
       handler!({ messageType: 'copyCode', payload: { code: 'test code' } });
       await new Promise((resolve) => setTimeout(resolve, 10));
 
-      const copiedEvents2 = capturedEvents.filter((e) => e['event-name']?.includes('/copied'));
+      const copiedEvents2 = capturedEvents.filter((e) => e['event-name']?.endsWith('-copied'));
       assert.strictEqual(copiedEvents2.length, 2, 'Should emit copied on second action');
     });
 
@@ -644,7 +644,7 @@ suite('AI Telemetry Test Suite', () => {
       handler!({ messageType: 'apply' });
       await new Promise((resolve) => setTimeout(resolve, 50));
 
-      const appliedEvents = capturedEvents.filter((e) => e['event-name']?.includes('/applied'));
+      const appliedEvents = capturedEvents.filter((e) => e['event-name']?.endsWith('-applied'));
       assert.strictEqual(appliedEvents.length, 1, 'Should emit applied');
     });
 
@@ -667,7 +667,7 @@ suite('AI Telemetry Test Suite', () => {
       handler!({ messageType: 'reject' });
       await new Promise((resolve) => setTimeout(resolve, 10));
 
-      const discardedEvents = capturedEvents.filter((e) => e['event-name']?.includes('/discarded'));
+      const discardedEvents = capturedEvents.filter((e) => e['event-name']?.endsWith('-discarded'));
       assert.strictEqual(discardedEvents.length, 1, 'Should emit discarded');
     });
 
@@ -690,7 +690,7 @@ suite('AI Telemetry Test Suite', () => {
       handler!({ messageType: 'close' });
       await new Promise((resolve) => setTimeout(resolve, 10));
 
-      const closeEvents = capturedEvents.filter((e) => e['event-name']?.includes('/close'));
+      const closeEvents = capturedEvents.filter((e) => e['event-name']?.endsWith('-close'));
       assert.strictEqual(closeEvents.length, 0, 'Close should not emit any events');
     });
   });
@@ -720,7 +720,7 @@ suite('AI Telemetry Test Suite', () => {
         // Ignore connectivity test failures
       }
 
-      const aiEvents = capturedEvents.filter((e) => e['event-name']?.includes('/ai/'));
+      const aiEvents = capturedEvents.filter((e) => e['event-name']?.startsWith('ai-'));
       assert.strictEqual(aiEvents.length, 0, 'Connectivity test should not emit any AI events');
     } finally {
       (DevtoolsAPI as any).ideServer = originalTelemetry;
@@ -876,7 +876,7 @@ suite('AI Telemetry Test Suite', () => {
       pending[0].resolve(responseWith(fixed, 'reached'));
       await run;
 
-      const appliedEvents = capturedEvents.filter((e) => e['event-name'] === 'vscode/ai/fix-task/applied');
+      const appliedEvents = capturedEvents.filter((e) => e['event-name'] === 'ai-fix-task-applied');
       assert.strictEqual(appliedEvents.length, 1, 'Should emit applied once');
       assert.strictEqual(appliedEvents[0].outcome, 'reached', 'Should include outcome');
     });
@@ -900,7 +900,7 @@ suite('AI Telemetry Test Suite', () => {
       answer(UNDO_GOAL_FIX);
       await flushPromises();
 
-      const undoneEvents = capturedEvents.filter((e) => e['event-name'] === 'vscode/ai/fix-task/undone');
+      const undoneEvents = capturedEvents.filter((e) => e['event-name'] === 'ai-fix-task-undone');
       assert.strictEqual(undoneEvents.length, 1, 'Should emit undone once');
     });
 
@@ -925,7 +925,7 @@ suite('AI Telemetry Test Suite', () => {
       answer(UNDO_GOAL_FIX);
       await flushPromises();
 
-      const undoneEvents = capturedEvents.filter((e) => e['event-name'] === 'vscode/ai/fix-task/undone');
+      const undoneEvents = capturedEvents.filter((e) => e['event-name'] === 'ai-fix-task-undone');
       assert.strictEqual(undoneEvents.length, 0, 'Should not emit undone when undo is refused');
       assert.strictEqual(warnings.length, 1, 'Should show warning when undo is refused');
     });
@@ -943,7 +943,7 @@ suite('AI Telemetry Test Suite', () => {
       pending[0].resolve(responseWith(fixed));
       await run;
 
-      const failedEvents = capturedEvents.filter((e) => e['event-name'] === 'vscode/ai/fix-task/failed');
+      const failedEvents = capturedEvents.filter((e) => e['event-name'] === 'ai-fix-task-failed');
       assert.strictEqual(failedEvents.length, 1, 'Should emit failed once');
       assert.strictEqual(failedEvents[0].reason, 'file-changed', 'Should include reason file-changed');
       assert.strictEqual(warnings.length, 1, 'Should show warning when file changed');
