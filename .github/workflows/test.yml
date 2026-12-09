@@ -30,6 +30,8 @@ jobs:
       matrix:
         os: [macos-latest, ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      IS_DEPENDABOT: ${{ github.actor == 'dependabot[bot]' }}
     steps:
     - name: Checkout
       uses: actions/checkout@v7
@@ -44,6 +46,7 @@ jobs:
 
     # The contract tests validate against webview-schema.json and message-schema.json from the bundled CWF zip
     - name: Fetch the bundled webview (CWF)
+      if: env.IS_DEPENDABOT != 'true'
       run: npm run updatecwf
       env:
         CI: true
@@ -58,15 +61,17 @@ jobs:
       run: npm test
       env:
         CI: true
+        CS_SKIP_WEBVIEW_CONTRACT: ${{ env.IS_DEPENDABOT }}
 
     - name: Run tests with coverage
       if: matrix.os == 'ubuntu-latest' && github.event_name == 'pull_request'
       run: npm run test:coverage
       env:
         CI: true
+        CS_SKIP_WEBVIEW_CONTRACT: ${{ env.IS_DEPENDABOT }}
 
     - name: Check coverage
-      if: success() && matrix.os == 'ubuntu-latest' && github.event_name == 'pull_request'
+      if: success() && matrix.os == 'ubuntu-latest' && github.event_name == 'pull_request' && env.IS_DEPENDABOT != 'true'
       uses: ./.github/actions/check-coverage
       with:
         access-token: ${{ secrets.CODESCENE_CODE_COVERAGE_API_TOKEN }}

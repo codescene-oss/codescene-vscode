@@ -93,6 +93,8 @@ const assertPayloadClosed = (payload: unknown, locate: (copy: any) => Json) =>
 /** The payload of a message, when it is an object that can carry an undeclared field. */
 const messagePayload = (copy: any): Json | undefined => (typeof copy.payload === 'object' && copy.payload !== null ? copy.payload : undefined);
 
+const schemaSuite = process.env.CS_SKIP_WEBVIEW_CONTRACT === 'true' ? suite.skip : suite;
+
 // ---- Harness ----------------------------------------------------------------------------------------------------
 
 suite('Contract webview harness Test Suite', () => {
@@ -155,7 +157,7 @@ suite('Contract webview harness Test Suite', () => {
 
 // ---- Payloads the extension sends --------------------------------------------------------------------------------
 
-suite('Contract webview payloads Test Suite', () => {
+schemaSuite('Contract webview payloads Test Suite', () => {
   let mockContext: vscode.ExtensionContext;
 
   suiteSetup(() => {
@@ -479,7 +481,7 @@ suite('Contract webview payloads Test Suite', () => {
 
 // ---- Messages the extension receives ------------------------------------------------------------------------------
 
-suite('Contract webview messages Test Suite', () => {
+schemaSuite('Contract webview messages Test Suite', () => {
   const fn: FunctionInfoExternal = { name: 'fakeFunction', range: { startLine: 3, startColumn: 1, endLine: 9, endColumn: 2 } };
   const commands: Array<{ command: string; args: unknown[] }> = [];
   const shown: Array<{ document: vscode.TextDocument; selection?: any }> = [];
