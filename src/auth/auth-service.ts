@@ -53,6 +53,7 @@ export class AuthService implements vscode.Disposable {
   private flow: FlowState = IDLE_FLOW;
   private flowGen = 0;
   private loginEpoch = 0;
+  private signingInEpoch: number | undefined;
   private reauthorizeLoginId: string | undefined;
   private settlingGen: number | undefined;
   private repoSeq = 0;
@@ -95,13 +96,14 @@ export class AuthService implements vscode.Disposable {
     this.startFlow({ ...IDLE_FLOW, kind: 'sign-in' });
     this.requestEmitter.fire();
     const epoch = this.loginEpoch;
+    if (this.snapshot.status?.state === 'signing-in') this.signingInEpoch = epoch;
     this.deps.logUsage('auth/sign-in-started');
     try {
       const login = await this.rpc.login();
       if (epoch !== this.loginEpoch) return await this.abandonLogin(login['login-id']);
       await this.deps.openExternal(login['authorize-url']);
     } catch (error) {
-      this.logEvent(signInFailed(authErrorCode(error)));
+      if (this.signingInEpoch !== epoch) this.logEvent(signInFailed(authErrorCode(error)));
     }
   }
 
@@ -300,6 +302,7 @@ export class AuthService implements vscode.Disposable {
 
   private applyStatus(status: AuthStatus, reloadAccountData = false): void {
     if (!this.enabled) return;
+    if (status.state === 'signing-in') this.signingInEpoch = this.loginEpoch;
     this.logEvent(signInOutcome(this.snapshot.status, status));
     const startAccountLoad = this.prepareAccountLoad(status, reloadAccountData);
     if (this.reauthorizeLoginId && !status['reauthorize-needed']) {

@@ -11,6 +11,7 @@ import {
   resetWebviewPanelMocks,
 } from '../setup';
 import { initExtensionId } from '../../extension-id';
+import Telemetry from '../../telemetry';
 
 function resetDocsPanel() {
   const panelClass = CodeSceneCWFDocsTabPanel as unknown as { _instance?: CodeSceneCWFDocsTabPanel };
@@ -30,6 +31,8 @@ suite('CodeSceneCWFDocsTabPanel Test Suite', () => {
   let mockContext: ReturnType<typeof createMockExtensionContext>;
   let originalExecuteCommand: typeof vscode.commands.executeCommand;
   const executedCommands: { command: string; args: unknown[] }[] = [];
+  let originalLogUsage: typeof Telemetry.logUsage;
+  const logged: Array<{ name: string }> = [];
 
   setup(() => {
     resetWebviewPanelMocks();
@@ -47,12 +50,20 @@ suite('CodeSceneCWFDocsTabPanel Test Suite', () => {
       }
       return Promise.resolve(undefined);
     }) as typeof vscode.commands.executeCommand;
+
+    logged.length = 0;
+    originalLogUsage = Telemetry.logUsage.bind(Telemetry);
+    Telemetry.logUsage = function (name: string, data?: Record<string, unknown>) {
+      logged.push({ name });
+      return originalLogUsage(name, data);
+    };
   });
 
   teardown(() => {
     resetDocsPanel();
     resetWebviewPanelMocks();
     vscode.commands.executeCommand = originalExecuteCommand;
+    Telemetry.logUsage = originalLogUsage;
   });
 
   function primeDocsPanel() {
@@ -94,6 +105,14 @@ suite('CodeSceneCWFDocsTabPanel Test Suite', () => {
       'Expected workspace settings command'
     );
     assert.strictEqual(executedCommands[0].args[0], '@ext:CodeScene.codescene-vscode');
+  });
+
+  test('open-settings reports code-health-monitor/open-settings', async () => {
+    primeDocsPanel();
+    const handler = getWebviewMessageHandler();
+    await handler!({ messageType: 'open-settings' });
+
+    assert.deepStrictEqual(logged.map((e) => e.name), ['code-health-monitor/open-settings']);
   });
 
   test('open-settings falls back to user settings when workspace settings fail', async () => {

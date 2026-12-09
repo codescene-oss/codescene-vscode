@@ -27,7 +27,7 @@ suite('signInOutcome', () => {
       name: 'completion',
       previous: authStatusFixture('signing-in'),
       next: authStatusFixture('signed-in-oauth'),
-      expected: { name: 'auth/sign-in-completed' },
+      expected: { name: 'auth/sign-in-completed', data: { 'user-id': '1234' } },
     },
     {
       name: 'cancellation',

@@ -31,11 +31,13 @@ interface QueuedEvent {
 export default class Telemetry {
   private static _instance?: Telemetry;
   private static sessionId?: string;
+  private static sessionStartSent = false;
   private static gate?: RoutingGate<QueuedEvent>;
   private static inFlight = new Set<Promise<any>>();
 
   private static eventPrefix = 'vscode';
   private telemetryLogger: vscode.TelemetryLogger;
+  private enableStatesSubscription: vscode.Disposable;
 
   constructor(private extension: vscode.Extension<any>) {
     const sender: vscode.TelemetrySender = {
@@ -43,6 +45,9 @@ export default class Telemetry {
         // The telemetry-sender apparently adds the extension id to the event name - replace it manually here to keep it simple for Amplitude users
         const evtName = eventName.replace(extension.id, Telemetry.eventPrefix);
         const eventTime = new Date().toISOString();
+        if (evtName.endsWith('/session/started')) {
+          Telemetry.sessionStartSent = true;
+        }
 
         if (Telemetry.gate) {
           Telemetry.gate.submit({ name: evtName, data: eventData, eventTime });
@@ -53,12 +58,22 @@ export default class Telemetry {
       sendErrorData: () => {},
     };
 
-    this.telemetryLogger = vscode.env.createTelemetryLogger(sender, { ignoreUnhandledErrors: true });
+    // No built-in common.* properties: they are not in the CodeScene event catalog and include the VS Code machine id.
+    this.telemetryLogger = vscode.env.createTelemetryLogger(sender, {
+      ignoreUnhandledErrors: true,
+      ignoreBuiltInCommonProperties: true,
+    });
+    this.enableStatesSubscription = this.telemetryLogger.onDidChangeEnableStates(() => {
+      if (this.telemetryLogger.isUsageEnabled) {
+        Telemetry.startSession();
+      }
+    });
   }
 
   static async init(context: vscode.ExtensionContext): Promise<void> {
     try {
       this.sessionId = uuid();
+      this.sessionStartSent = false;
       this.gate?.close();
       this.gate = Telemetry.createGate();
       this.gate.hold();
@@ -71,13 +86,15 @@ export default class Telemetry {
       if (enableTelemetry) {
         logOutputChannel.info('Initializing telemetry logger');
         this._instance = new Telemetry(context.extension);
+        // send telemetry on activation (gives us basic usage stats)
+        Telemetry.startSession();
       } else {
         logOutputChannel.debug('Telemetry is disabled by user preference');
       }
 
       // Listen for changes in telemetry setting
       const disposable = vscode.workspace.onDidChangeConfiguration((event) => {
-        if (event.affectsConfiguration('enableTelemetry')) {
+        if (event.affectsConfiguration('codescene.enableTelemetry')) {
           Telemetry.refreshConfig(context.extension);
         }
       });
@@ -86,6 +103,12 @@ export default class Telemetry {
     } catch (error) {
       logOutputChannel.error('Error during telemetry initialization:', error);
       this._instance = undefined;
+    }
+  }
+
+  static startSession(): void {
+    if (Telemetry._instance && !Telemetry.sessionStartSent) {
+      Telemetry.logUsage('session/started');
     }
   }
 
@@ -116,7 +139,7 @@ export default class Telemetry {
       return;
     }
 
-    if (willLog) {
+    if (willLog && Telemetry.sessionStartSent) {
       Telemetry.logUsage('session/ended');
     }
 
@@ -132,6 +155,13 @@ export default class Telemetry {
     Telemetry.gate?.close();
     Telemetry.gate = Telemetry.createGate(boundMs);
     Telemetry.inFlight.clear();
+    Telemetry.sessionStartSent = false;
+  }
+
+  private static forgetDroppedStart(eventName: string): void {
+    if (eventName.endsWith('/session/started')) {
+      Telemetry.sessionStartSent = false;
+    }
   }
 
   private static createGate(boundMs = 15000): RoutingGate<QueuedEvent> {
@@ -140,7 +170,14 @@ export default class Telemetry {
       maxHeld: 100,
       isFirst: (item) => item.name.endsWith('/session/started'),
       send: (item) => {
-        void Telemetry._instance?.postTelemetry(item.name, item.data, item.eventTime);
+        if (Telemetry._instance) {
+          void Telemetry._instance.postTelemetry(item.name, item.data, item.eventTime);
+        } else {
+          Telemetry.forgetDroppedStart(item.name);
+        }
+      },
+      onDrop: (item) => {
+        Telemetry.forgetDroppedStart(item.name);
       },
     });
   }
@@ -161,6 +198,7 @@ export default class Telemetry {
 
   private async postTelemetryImpl(eventName: string, eventData: any, eventTime?: string) {
     if (!getConfiguration('enableTelemetry')){
+      Telemetry.forgetDroppedStart(eventName);
       return;
     }
 
@@ -178,8 +216,10 @@ export default class Telemetry {
       'process-platform': process.platform,
       'process-arch': process.arch,
     };
-    const userId = telemetryUserId(CsExtensionState.stateProperties);
-    if (userId) telemetryEvent['user-id'] = userId;
+    if (!telemetryEvent['user-id']) {
+      const userId = telemetryUserId(CsExtensionState.stateProperties);
+      if (userId) telemetryEvent['user-id'] = userId;
+    }
     if (process.env.X_CODESCENE_INTERNAL) {
       telemetryEvent['internal'] = true;
     }
@@ -210,6 +250,7 @@ export default class Telemetry {
     if (enableTelemetry && !this._instance) {
       logOutputChannel.info('Enabling telemetry at runtime');
       this._instance = new Telemetry(extension);
+      Telemetry.startSession();
     } else if (!enableTelemetry && this._instance) {
       logOutputChannel.info('Disabling telemetry at runtime');
       this._instance.dispose();
@@ -219,6 +260,7 @@ export default class Telemetry {
 
   dispose() {
     logOutputChannel.info('Telemetry logger disposed');
+    this.enableStatesSubscription.dispose();
     this.telemetryLogger.dispose();
   }
 }

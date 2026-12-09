@@ -199,8 +199,6 @@ async function completeActivation(context: vscode.ExtensionContext, ideServer: C
  * point to commands that haven't been fully initialized.
  */
 function finalizeActivation(context: vscode.ExtensionContext) {
-  // send telemetry on activation (gives us basic usage stats)
-  Telemetry.logUsage('session/started');
   registerCopyDeviceIdCommand(context);
   void vscode.commands.executeCommand('setContext', 'codescene.asyncActivationFinished', true);
 }

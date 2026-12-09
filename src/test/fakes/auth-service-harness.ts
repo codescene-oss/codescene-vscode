@@ -17,6 +17,7 @@ export interface HarnessOptions {
   signInEnabled?: boolean;
   accessToken?: string;
   routing?: AuthServiceDeps['routing'];
+  openExternal?: (url: string) => Thenable<unknown>;
 }
 
 
@@ -43,6 +44,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
     settings,
     openExternal: async (url) => {
       opened.push(url);
+      if (options.openExternal) return options.openExternal(url);
     },
     logUsage: (name, data) => events.push(data ? { name, data } : { name }),
     routing: options.routing ?? {
