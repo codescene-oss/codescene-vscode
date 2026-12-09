@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { docsKeyToDisplayName } from '../../documentation/commands';
+import { docsKeyToDisplayName, docsPanelTelemetryProps } from '../../documentation/commands';
 
 suite('docsKeyToDisplayName', () => {
   test('maps known docs keys to display names', () => {
@@ -65,5 +65,22 @@ suite('docsKeyToDisplayName', () => {
       // The display name should not contain underscores (a simple check that it's a proper display name)
       assert.ok(!displayName.includes('_'), `Display name for ${key} still contains underscores: ${displayName}`);
     }
+  });
+});
+
+suite('docsPanelTelemetryProps', () => {
+  test('sends the category it is given', () => {
+    assert.deepStrictEqual(docsPanelTelemetryProps('codelens', 'complex-method'), {
+      source: 'codelens',
+      category: 'complex-method',
+    });
+  });
+
+  test('always sends a category, even when the caller has none', () => {
+    assert.deepStrictEqual(docsPanelTelemetryProps('diagnostic-item', undefined), {
+      source: 'diagnostic-item',
+      category: 'unknown',
+    });
+    assert.strictEqual(docsPanelTelemetryProps('action', '').category, 'unknown');
   });
 });

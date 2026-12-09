@@ -51,19 +51,27 @@ export function docsKeyToDisplayName(key: string): string {
   return DOCS_KEY_TO_DISPLAY_NAME[key] ?? key;
 }
 
+/**
+ * Properties of the docs-open-interactive-panel event. The catalog requires a category,
+ * so a missing one is sent as 'unknown' rather than left out.
+ */
+export function docsPanelTelemetryProps(source: string, category: string | undefined) {
+  return { source, category: category || 'unknown' };
+}
+
 export function register(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.commands.registerCommand(
       'codescene.openInteractiveDocsPanel',
       (params: InteractiveDocsParams, source: string) => {
-        Telemetry.logUsage('docs-open-interactive-panel', { source, category: params?.issueInfo?.category });
+        Telemetry.logUsage('docs-open-interactive-panel', docsPanelTelemetryProps(source, params?.issueInfo?.category));
         CodeSceneCWFDocsTabPanel.show(params);
       }
     ),
     // A query param friendly version of openInteractiveDocsPanel
     vscode.commands.registerCommand('codescene.openInteractiveDocsFromDiagnosticTarget', async (queryParams) => {
       const { category, lineNo, charNo, documentUri, codeSmell } = queryParams;
-      Telemetry.logUsage('docs-open-interactive-panel', { source: 'diagnostic-item', category });
+      Telemetry.logUsage('docs-open-interactive-panel', docsPanelTelemetryProps('diagnostic-item', category));
       const document = await findOrOpenDocument(documentUri);
       
       // Try to get review result to extract function range info
