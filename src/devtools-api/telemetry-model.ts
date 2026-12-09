@@ -17,6 +17,18 @@ export interface TelemetryEvent {
    */
   'extension-version': string;
   /**
+   * The JetBrains product, sent by JetBrains only.
+   */
+  'ide-product'?: string;
+  /**
+   * Operating system platform, for example win32, darwin or linux.
+   */
+  'process-platform'?: string;
+  /**
+   * CPU architecture, for example x64, arm64 or ia32.
+   */
+  'process-arch'?: string;
+  /**
    * Set to true to mark the event as 'internal'. Used for filtering.
    */
   internal?: boolean;
