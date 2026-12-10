@@ -323,7 +323,7 @@
     "package": "node ./esbuild.js --production",
     "bundle-cli": "node ./scripts/bundle-cli.js",
     "package-platform": "node ./scripts/package-platform.js",
-    "clean": "rm -rf ./out",
+    "clean": "node -e \"require('fs').rmSync('out',{recursive:true,force:true})\"",
     "build": "node ./esbuild.js",
     "watch": "node ./esbuild.js --watch",
     "tsc": "tsc -p ./",

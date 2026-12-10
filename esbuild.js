@@ -136,13 +136,15 @@ function webviewConfig(watch = false) {
     const webviewContext = await context(webviewWatchConfig);
     await webviewContext.watch();
   } else {
-    console.log('[tsc] running type check...');
-    execSync('npx tsc --noEmit', { stdio: 'inherit' }); // execSync throws an error on non-zero exit code
-    console.log('[tsc] type check passed');
+    if (process.env.CS_BUILD_SKIP_CHECKS !== 'true') {
+      console.log('[tsc] running type check...');
+      execSync('npx tsc --noEmit', { stdio: 'inherit' }); // execSync throws an error on non-zero exit code
+      console.log('[tsc] type check passed');
 
-    console.log('[lint] running linter...');
-    execSync('npm run lint', { stdio: 'inherit' }); // execSync throws an error on non-zero exit code
-    console.log('[lint] linter passed');
+      console.log('[lint] running linter...');
+      execSync('npm run lint', { stdio: 'inherit' }); // execSync throws an error on non-zero exit code
+      console.log('[lint] linter passed');
+    }
 
     // Build source code
     console.log('[build] building...');

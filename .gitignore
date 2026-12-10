@@ -27,3 +27,4 @@ bin/cs-agent
 bin/cs-agent.exe
 bin/.cs-agent-version
 bench-results/
+.logs/
