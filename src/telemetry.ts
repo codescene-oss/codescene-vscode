@@ -5,6 +5,7 @@ import { getConfiguration } from './configuration';
 import { CsExtensionState, type CsStateProperties } from './cs-extension-state';
 import { getExtensionSettingsFilter } from './extension-id';
 import { DevtoolsAPI } from './devtools-api';
+import type { TelemetryErrorParams } from './devtools-api/ide-server-client';
 import { TelemetryEvent } from './devtools-api/telemetry-model';
 import { TelemetryContextParams } from './devtools-api/telemetry-context';
 import { logOutputChannel } from './log';
@@ -21,6 +22,23 @@ function repositoryPathsOf(value: unknown): string[] {
   if (paths === undefined) return vscode.workspace.workspaceFolders?.map((f) => f.uri.fsPath) ?? [];
   if (typeof paths === 'string') return [paths];
   return Array.isArray(paths) ? paths : [];
+}
+
+function nonEmpty(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+/** The error as cs-ide takes it: cs-ide filters, redacts, deduplicates and rate-limits it, so nothing is dropped here. */
+function telemetryErrorParams(error: Error, data?: Record<string, any>): TelemetryErrorParams {
+  const repositoryPaths = repositoryPathsOf(undefined);
+  const optional: Omit<TelemetryErrorParams, 'name'> = {
+    message: nonEmpty(error?.message),
+    stack: nonEmpty(error?.stack),
+    context: nonEmpty(data?.context),
+    'repository-paths': repositoryPaths.length > 0 ? repositoryPaths : undefined,
+  };
+  const present = Object.entries(optional).filter(([, value]) => value !== undefined);
+  return { name: nonEmpty(error?.name) ?? 'Error', ...Object.fromEntries(present) };
 }
 
 const SESSION_STARTED = 'session-started';
@@ -44,6 +62,7 @@ export default class Telemetry {
   private static gate?: RoutingGate<QueuedEvent>;
   private static inFlight = new Set<Promise<any>>();
   private static extension?: vscode.Extension<any>;
+  private static sendingError = false;
   private static readonly contextEmitter = new vscode.EventEmitter<void>();
   static readonly onDidChangeContext = Telemetry.contextEmitter.event;
 
@@ -66,12 +85,13 @@ export default class Telemetry {
           void this.postTelemetry(evtName, eventData, eventTime);
         }
       },
-      sendErrorData: () => {},
+      sendErrorData: (error, data) => Telemetry.sendError(error, data),
     };
 
     // No built-in common.* properties: they are not in the CodeScene event catalog and include the VS Code machine id.
+    // Unhandled errors are not ignored: VS Code forwards the extension's own uncaught errors to sendErrorData.
     this.telemetryLogger = vscode.env.createTelemetryLogger(sender, {
-      ignoreUnhandledErrors: true,
+      ignoreUnhandledErrors: false,
       ignoreBuiltInCommonProperties: true,
     });
     this.enableStatesSubscription = this.telemetryLogger.onDidChangeEnableStates(() => {
@@ -150,6 +170,30 @@ export default class Telemetry {
       return;
     }
     Telemetry._instance.telemetryLogger.logUsage(eventName, eventData);
+  }
+
+  /** Reports a caught error. The TelemetryLogger applies the user's telemetry level before it reaches sendErrorData. */
+  static logError(error: Error, context?: string) {
+    if (!Telemetry._instance) {
+      return;
+    }
+    Telemetry._instance.telemetryLogger.logError(error, context ? { context } : undefined);
+  }
+
+  /**
+   * Fire and forget, straight to cs-ide (not through the routing gate): an error may be dropped.
+   * An error raised while reporting one is never reported, and nothing here may throw.
+   */
+  private static sendError(error: Error, data?: Record<string, any>): void {
+    if (Telemetry.sendingError) return;
+    Telemetry.sendingError = true;
+    try {
+      DevtoolsAPI.postTelemetryError(telemetryErrorParams(error, data));
+    } catch (e) {
+      logOutputChannel.debug(`telemetry-error not sent: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      Telemetry.sendingError = false;
+    }
   }
 
   static get routing() {

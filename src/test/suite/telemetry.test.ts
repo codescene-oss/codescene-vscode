@@ -13,7 +13,7 @@ import { flushPromises } from '../fakes/fake-auth-transport';
 import { authStatusFixture } from '../fixtures/auth/auth-fixtures';
 
 suite('Telemetry Test Suite', () => {
-  test('creates the logger with unhandled errors and built-in common properties ignored', () => {
+  test('creates the logger with unhandled errors forwarded and built-in common properties ignored', () => {
     let capturedOptions: vscode.TelemetryLoggerOptions | undefined;
     const originalCreateTelemetryLogger = (vscode.env as any).createTelemetryLogger;
 
@@ -31,45 +31,129 @@ suite('Telemetry Test Suite', () => {
       new Telemetry(extension);
 
       assert.ok(capturedOptions, 'Options should be passed to createTelemetryLogger');
-      assert.strictEqual(capturedOptions?.ignoreUnhandledErrors, true);
+      // VS Code forwards the extension's own unhandled errors to sendErrorData.
+      assert.strictEqual(capturedOptions?.ignoreUnhandledErrors, false);
       // The CodeScene event catalog has no common.* properties (they include the VS Code machine id).
       assert.strictEqual(capturedOptions?.ignoreBuiltInCommonProperties, true);
     } finally {
       (vscode.env as any).createTelemetryLogger = originalCreateTelemetryLogger;
     }
   });
+});
 
-  test('sendErrorData sends nothing', () => {
-    const events: Array<{ name: string; data?: Record<string, any> }> = [];
-    let capturedSender: vscode.TelemetrySender | undefined;
-    const originalCreateTelemetryLogger = (vscode.env as any).createTelemetryLogger;
+suite('Telemetry errors', () => {
+  let sentErrors: any[] = [];
+  let sentEvents: any[] = [];
+  let telemetryError: (params: any) => void;
+  let originalIdeServer: any;
+  let originalInstance: any;
+  let extension: any;
 
-    (vscode.env as any).createTelemetryLogger = (sender: vscode.TelemetrySender) => {
-      capturedSender = sender;
-      return {
-        logUsage: (name: string, data?: Record<string, any>) => {
-          events.push({ name, data });
-        },
-        logError: () => {},
-        onDidChangeEnableStates: () => ({ dispose: () => {} }),
-        dispose: () => {},
-      };
+  setup(() => {
+    mockConfiguration('codescene', { enableTelemetry: true });
+    sentErrors = [];
+    sentEvents = [];
+    telemetryError = (params) => sentErrors.push(params);
+    originalIdeServer = (DevtoolsAPI as any).ideServer;
+    (DevtoolsAPI as any).ideServer = {
+      telemetryError: (params: any) => telemetryError(params),
+      telemetry: async (event: any) => {
+        sentEvents.push(event);
+        return { status: 200 };
+      },
     };
+    originalInstance = (Telemetry as any)._instance;
+    extension = { id: 'codescene.codescene-vscode', packageJSON: { version: '1.0.0' } };
+    setMockExtensionForTelemetry(extension);
+    Telemetry.resetForTests();
+    (Telemetry as any)._instance = new Telemetry(extension);
+    mockWorkspaceFolders([createMockWorkspaceFolder('/workspace/project1')]);
+  });
 
+  teardown(() => {
+    Telemetry.resetForTests();
+    (DevtoolsAPI as any).ideServer = originalIdeServer;
+    (Telemetry as any)._instance = originalInstance;
+    resetMockExtensionForTelemetry();
+    resetMockTelemetryLevel();
+    restoreDefaultWorkspaceFolders();
+    restoreDefaultConfiguration();
+  });
+
+  test('logError sends the error, its context and the workspace repositories as cs-ide/telemetry-error params', () => {
+    const error = new TypeError('Cannot read properties of undefined');
+    Telemetry.logError(error, 'Refactoring error');
+
+    assert.deepStrictEqual(sentErrors, [
+      {
+        name: 'TypeError',
+        message: 'Cannot read properties of undefined',
+        stack: error.stack,
+        context: 'Refactoring error',
+        'repository-paths': ['/workspace/project1'],
+      },
+    ]);
+    assert.strictEqual(sentEvents.length, 0, 'errors are not sent as cs-ide/telemetry events');
+  });
+
+  test('an unhandled error forwarded by VS Code without data is sent with only what the error has', () => {
+    mockWorkspaceFolders(undefined);
+    const error = new Error('');
+    error.stack = undefined;
+    captureSender().sendErrorData(error);
+
+    assert.deepStrictEqual(sentErrors, [{ name: 'Error' }]);
+  });
+
+  test('logError sends nothing when the telemetry level is off and sends at the error level', () => {
+    setMockTelemetryLevel('off');
+    Telemetry.logError(new Error('off'), 'ctx');
+    assert.strictEqual(sentErrors.length, 0);
+
+    setMockTelemetryLevel('error');
+    Telemetry.logError(new Error('on'), 'ctx');
+    assert.strictEqual(sentErrors.length, 1);
+  });
+
+  test('logError sends nothing when telemetry is disabled in the extension', () => {
+    (Telemetry as any)._instance = undefined;
+    Telemetry.logError(new Error('disabled'), 'ctx');
+    assert.strictEqual(sentErrors.length, 0);
+  });
+
+  test('a failure to send the error is swallowed', () => {
+    telemetryError = () => {
+      throw new Error('cs-ide/telemetry-error failed');
+    };
+    assert.doesNotThrow(() => Telemetry.logError(new Error('boom'), 'ctx'));
+  });
+
+  test('an error raised while sending an error is not reported', () => {
+    telemetryError = (params) => {
+      sentErrors.push(params);
+      Telemetry.logError(new Error('nested'), 'while reporting');
+    };
+    Telemetry.logError(new Error('outer'), 'ctx');
+    assert.deepStrictEqual(sentErrors.map((params) => params.message), ['outer']);
+
+    Telemetry.logError(new Error('next'), 'ctx');
+    assert.deepStrictEqual(sentErrors.map((params) => params.message), ['outer', 'next'], 'the guard is released');
+  });
+
+  function captureSender(): vscode.TelemetrySender {
+    let captured: vscode.TelemetrySender | undefined;
+    const originalCreateTelemetryLogger = (vscode.env as any).createTelemetryLogger;
+    (vscode.env as any).createTelemetryLogger = (s: vscode.TelemetrySender, options?: any) => {
+      captured = s;
+      return originalCreateTelemetryLogger(s, options);
+    };
     try {
-      const extension = { id: 'test', packageJSON: { version: '1.0.0' } } as any;
       new Telemetry(extension);
-
-      assert.ok(capturedSender, 'Sender should be captured');
-
-      const error = new Error('Test error');
-      capturedSender!.sendErrorData(error, { context: 'test' });
-
-      assert.strictEqual(events.length, 0, 'sendErrorData should not send any events');
     } finally {
       (vscode.env as any).createTelemetryLogger = originalCreateTelemetryLogger;
     }
-  });
+    return captured!;
+  }
 });
 
 suite('Telemetry envelope', () => {

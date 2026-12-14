@@ -679,7 +679,12 @@ const vscodeStub = {
           const cleaned = data ? deepCleanTelemetryData(data) : undefined;
           sender.sendEventData(`${extensionId}/${name}`, cleaned);
         },
-        logError: () => {},
+        logError: (error: Error, data?: Record<string, any>) => {
+          if (mockTelemetryLevel !== 'all' && mockTelemetryLevel !== 'error') {
+            return;
+          }
+          sender.sendErrorData(error, data);
+        },
         get isUsageEnabled() {
           return mockTelemetryLevel !== 'off';
         },

@@ -95,6 +95,15 @@ export interface ReviewParams {
   'repo-path'?: string;
 }
 
+/** Params of cs-ide/telemetry-error. cs-ide filters, redacts, deduplicates and rate-limits; the extension sends errors as they are. */
+export interface TelemetryErrorParams {
+  name: string;
+  message?: string;
+  stack?: string;
+  context?: string;
+  'repository-paths'?: string[];
+}
+
 export interface DeltaParams {
   'old-score'?: string;
   'new-score'?: string;
@@ -241,6 +250,28 @@ export class CsIdeServerClient implements vscode.Disposable {
 
   async telemetry(event: TelemetryEvent): Promise<TelemetryResponse> {
     return this.sendRequest('cs-ide/telemetry', { event });
+  }
+
+  /**
+   * Fire and forget: drops the error when cs-ide is not ready, and never rejects or logs above debug,
+   * so a failure to report an error can never be reported as an error itself.
+   */
+  telemetryError(params: TelemetryErrorParams): void {
+    const connection = this.readyConnection();
+    if (!connection) return;
+    try {
+      connection.sendRequest('cs-ide/telemetry-error', params).then(
+        (result: unknown) => logOutputChannel.debug(`[cs-ide] telemetry-error ${formatLogFields({ accepted: isWireObject(result) ? result.accepted : undefined })}`),
+        (error: unknown) => logOutputChannel.debug(`[cs-ide] telemetry-error failed: ${error instanceof Error ? error.message : String(error)}`)
+      );
+    } catch (error) {
+      logOutputChannel.debug(`[cs-ide] telemetry-error failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /** The connection once cs-ide has sent cs-ide/start; undefined while it is not running or still starting. */
+  private readyConnection(): MessageConnection | undefined {
+    return this.startPromise && !this.resolveStart ? this.connection : undefined;
   }
 
   authToken(): Promise<AuthTokenResponse> {

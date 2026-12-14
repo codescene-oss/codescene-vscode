@@ -16,7 +16,7 @@ import { AbortError } from './abort-error';
 import { isFindingGoal } from '../refactoring/agent-types';
 import { acquireGitApi, fireFileDeletedFromGit, getRepoRootPath } from '../git-utils';
 import Reviewer, { ReviewOpts } from '../review/reviewer';
-import { CsIdeServerClient, ReviewQueue, ServerStartEvent, WatchInventory } from './ide-server-client';
+import { CsIdeServerClient, ReviewQueue, ServerStartEvent, TelemetryErrorParams, WatchInventory } from './ide-server-client';
 import { v4 as uuid } from 'uuid';
 import { PresentedDelta, PresentedReview, ReviewPipeline, ReviewPipelinePresentation } from '../review/review-pipeline';
 import { CsReview } from '../review/cs-review';
@@ -318,6 +318,11 @@ export class DevtoolsAPI {
 
   static postTelemetry(event: TelemetryEvent): Promise<TelemetryResponse> {
     return DevtoolsAPI.ideServer.telemetry(event);
+  }
+
+  /** Fire and forget; dropped when cs-ide is not running. */
+  static postTelemetryError(params: TelemetryErrorParams): void {
+    DevtoolsAPI.ideServer?.telemetryError(params);
   }
 
   static async getDeviceId() {
