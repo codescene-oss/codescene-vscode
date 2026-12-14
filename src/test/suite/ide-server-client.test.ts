@@ -256,6 +256,31 @@ suite('CsIdeServerClient Test Suite', () => {
     await assert.rejects(connection.sendRequest('test/exit', {}), /exited|connection/i);
   });
 
+  test('drops a telemetry error while the server is not running instead of starting it', () => {
+    client.telemetryError({ name: 'Error', message: 'boom' });
+
+    const state = client as unknown as { process?: unknown; startPromise?: unknown };
+    assert.strictEqual(state.process, undefined);
+    assert.strictEqual(state.startPromise, undefined);
+  });
+
+  test('swallows a failed telemetry error request and logs it at debug only', async () => {
+    const { getCapturedLogs, resetCapturedLogs } = await import('../setup');
+    await client.start();
+    resetCapturedLogs();
+
+    // The fixture server has no cs-ide/telemetry-error handler, so the request fails.
+    client.telemetryError({ name: 'Error', message: 'boom' });
+    const logs = () => getCapturedLogs().filter((entry) => entry.message.includes('telemetry-error'));
+    const deadline = Date.now() + 5000;
+    while (!logs().some((entry) => entry.message.includes('failed')) && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+
+    assert.ok(logs().some((entry) => entry.message.includes('telemetry-error failed')), 'the failure is logged');
+    assert.deepStrictEqual([...new Set(logs().map((entry) => entry.level))], ['debug']);
+  });
+
   test('rejects startup when the process cannot be spawned', async () => {
     client.dispose();
     client = new CsIdeServerClient(path.join(__dirname, 'missing-server'));

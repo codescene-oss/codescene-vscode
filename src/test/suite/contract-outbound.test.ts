@@ -20,6 +20,7 @@ import { DevtoolsAPI } from '../../devtools-api';
 import { CsIdeServerClient } from '../../devtools-api/ide-server-client';
 import { ReviewPipeline, ReviewPipelinePresentation } from '../../review/review-pipeline';
 import Telemetry from '../../telemetry';
+import { reportError } from '../../utils';
 import {
   assertCasing,
   fixture,
@@ -39,6 +40,9 @@ import {
   resetMockExtensionForTelemetry,
   setMockTelemetryLevel,
   resetMockTelemetryLevel,
+  mockWorkspaceFolders,
+  createMockWorkspaceFolder,
+  restoreDefaultWorkspaceFolders,
 } from '../setup';
 
 const replayServer = path.join(__dirname, '../fixtures/contract-replay-server.js');
@@ -112,7 +116,6 @@ suite('Contract outbound params Test Suite', () => {
     setMockExtensionForTelemetry(extension);
     const telemetry = new Telemetry(extension as any);
     (Telemetry as any)._instance = telemetry;
-    (Telemetry as any).sentErrorsCount = 0;
     return telemetry;
   }
 
@@ -178,6 +181,30 @@ suite('Contract outbound params Test Suite', () => {
     }),
   };
 
+  /** Runs `act` with `folders` as the open workspace folders. */
+  function inWorkspace(folders: string[] | undefined, act: () => unknown): () => unknown {
+    return () => {
+      mockWorkspaceFolders(folders?.map((folder) => createMockWorkspaceFolder(folder)));
+      try {
+        return act();
+      } finally {
+        restoreDefaultWorkspaceFolders();
+      }
+    };
+  }
+
+  // Errors as reportError catches them and as VS Code forwards the extension's unhandled errors to the TelemetryLogger.
+  const telemetryErrorCallSites: Variants = {
+    'all inputs: reportError with a context in a workspace': inWorkspace([REPO], () =>
+      reportError({ context: 'Refactoring error', e: new TypeError('boom'), consoleOnly: true })
+    ),
+    'optional inputs missing: an unhandled error with only a name, no workspace': inWorkspace(undefined, () => {
+      const error = new Error('');
+      error.stack = undefined;
+      (Telemetry as any)._instance.telemetryLogger.logError(error);
+    }),
+  };
+
   // ---- Review requests and notifications ----------------------------------------------------------------------
 
   const presentation: ReviewPipelinePresentation = {
@@ -221,6 +248,7 @@ suite('Contract outbound params Test Suite', () => {
     },
     { method: 'cs-ide/telemetry', variants: telemetryCallSites },
     { method: 'cs-ide/telemetry-context', variants: telemetryContextCallSites },
+    { method: 'cs-ide/telemetry-error', variants: telemetryErrorCallSites },
     {
       method: 'cs-ide/reviewFiles',
       variants: {
@@ -309,7 +337,8 @@ suite('Contract outbound params Test Suite', () => {
     await respond('cs-ide/review', fixture('review', 'minimal', 'wire'));
     await respond('cs-ide/telemetry', { status: 200 });
     await respond('cs-ide/telemetry-context', fixture('telemetry-context-response', 'minimal', 'wire'));
-    const answered = ['cs-ide/review', 'cs-ide/telemetry', 'cs-ide/telemetry-context'];
+    await respond('cs-ide/telemetry-error', fixture('telemetry-error-response', 'minimal', 'wire'));
+    const answered = ['cs-ide/review', 'cs-ide/telemetry', 'cs-ide/telemetry-context', 'cs-ide/telemetry-error'];
     for (const { method } of cases) {
       if (manifestEntry(method).kind === 'request' && !answered.includes(method)) {
         await respond(method, null);
@@ -406,16 +435,19 @@ suite('Contract outbound params Test Suite', () => {
     assert.strictEqual(properties['repository-paths']?.items?.type, 'string');
   });
 
-  test('reportError sends no telemetry', async () => {
-    const { reportError } = await import('../../utils');
+  test('reportError sends one cs-ide/telemetry-error with the error, its context and the workspace repositories', async () => {
+    const error = new TypeError('Test error');
+    const params = await capture(
+      'cs-ide/telemetry-error',
+      inWorkspace([REPO], () => reportError({ context: 'Test error context', e: error, extraData: { foo: 'bar' }, consoleOnly: true }))
+    );
 
-    await client.request('test/captured', {});
-    reportError({ context: 'Test error context', e: new Error('Test error'), extraData: { foo: 'bar' } });
-
-    await sleep(100);
-    const received = await client.request<Captured[]>('test/captured', {});
-    const telemetryMessages = received.filter((m) => m.method === 'cs-ide/telemetry');
-
-    assert.strictEqual(telemetryMessages.length, 0, 'reportError should not send any telemetry');
+    assert.deepStrictEqual(params, {
+      name: 'TypeError',
+      message: 'Test error',
+      stack: error.stack,
+      context: 'Test error context',
+      'repository-paths': [REPO],
+    });
   });
 });
