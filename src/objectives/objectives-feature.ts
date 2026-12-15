@@ -3,7 +3,7 @@ import { canReauthorize } from '../auth/auth-commands';
 import type { AuthSnapshot } from '../auth/auth-payload';
 import { logOutputChannel } from '../log';
 import { setCwfObjectives } from './cwf-objectives';
-import { ObjectivesService } from './objectives-service';
+import { ObjectivesService, type ObjectivesContext } from './objectives-service';
 import type { ObjectivesTransport } from './objectives-transport';
 import { GoalWorkSessionRpc } from './goal-work-session-rpc';
 import { handleGoalWorkSessionStart } from './goal-work-session-messages';
@@ -13,9 +13,16 @@ import { DevtoolsAPI } from '../devtools-api';
 
 export interface ObjectivesFeature {
   disposables: vscode.Disposable[];
-  update(snapshot: Pick<AuthSnapshot, 'active' | 'status' | 'syncing' | 'repo'>): void;
+  update(snapshot: ObjectivesAuth): void;
   startWorkSession(goalId: number): Promise<void>;
   fixGoal(goalId: number, path: string): Promise<void>;
+}
+
+type ObjectivesAuth = Pick<AuthSnapshot, 'active' | 'status' | 'syncing' | 'repo'>;
+
+export function objectivesContext({ active, status, syncing, repo }: ObjectivesAuth): ObjectivesContext {
+  const signedIn = status?.state === 'signed-in';
+  return { active, signedIn, settled: signedIn && !syncing, repoPath: repo?.path };
 }
 
 export function activateObjectives(transport: ObjectivesTransport): ObjectivesFeature {
@@ -58,9 +65,9 @@ export function activateObjectives(transport: ObjectivesTransport): ObjectivesFe
   void service.start().catch((error: unknown) => logOutputChannel.warn(`[objectives] start failed: ${String(error)}`));
   return {
     disposables,
-    update: ({ active, status, syncing, repo }) => {
-      reauthorizable = canReauthorize({ active, status });
-      service.setContext({ active, settled: status?.state === 'signed-in' && !syncing, repoPath: repo?.path });
+    update: (auth) => {
+      reauthorizable = canReauthorize(auth);
+      service.setContext(objectivesContext(auth));
     },
     startWorkSession,
     fixGoal,

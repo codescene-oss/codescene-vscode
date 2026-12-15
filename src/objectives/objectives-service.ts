@@ -12,6 +12,7 @@ export const GOAL_WORK_SESSIONS_CAPABILITY = 'goal-work-sessions-v1';
 
 export interface ObjectivesContext {
   active: boolean;
+  signedIn: boolean;
   settled: boolean;
   repoPath: string | undefined;
 }
@@ -29,9 +30,9 @@ export class ObjectivesService implements vscode.Disposable {
   private readonly snapshots = new Map<string, ObjectivesSnapshot>();
   private capable = false;
   private _workSessionsCapable = false;
-  private serverEpoch = 0;
+  private epoch = 0;
   private hasSettled = false;
-  private context: ObjectivesContext = { active: false, settled: false, repoPath: undefined };
+  private context: ObjectivesContext = { active: false, signedIn: false, settled: false, repoPath: undefined };
   readonly onDidChange = this.emitter.event;
   readonly onDidChangeLoading = this.loadingEmitter.event;
 
@@ -81,7 +82,9 @@ export class ObjectivesService implements vscode.Disposable {
   setContext(context: ObjectivesContext): void {
     const before = this.current;
     const reload = this.needsLoad(context);
+    const signedOut = this.context.signedIn && !context.signedIn;
     this.context = context;
+    if (signedOut) this.dropSession();
     this.hasSettled ||= context.settled;
     if (reload) void this.load();
     this.fireIfChanged(before);
@@ -92,6 +95,12 @@ export class ObjectivesService implements vscode.Disposable {
     this.disposables.forEach((disposable) => disposable.dispose());
     this.emitter.dispose();
     this.loadingEmitter.dispose();
+  }
+
+  private dropSession(): void {
+    this.epoch++;
+    this.hasSettled = false;
+    this.snapshots.clear();
   }
 
   private servableRepo(settled: boolean): string | undefined {
@@ -109,7 +118,7 @@ export class ObjectivesService implements vscode.Disposable {
     const before = this.current;
     this.capable = metadata.capabilities?.includes(OBJECTIVES_CAPABILITY) === true;
     this._workSessionsCapable = metadata.capabilities?.includes(GOAL_WORK_SESSIONS_CAPABILITY) === true;
-    this.serverEpoch++;
+    this.epoch++;
     this.hasSettled = this.context.settled;
     this.snapshots.clear();
     void this.load();
@@ -118,6 +127,7 @@ export class ObjectivesService implements vscode.Disposable {
   }
 
   private store(snapshot: ObjectivesSnapshot): void {
+    if (!this.context.signedIn) return;
     const before = this.current;
     this.snapshots.set(normalizeFsPath(snapshot['repo-root']), snapshot);
     this.fireIfChanged(before);
@@ -130,13 +140,13 @@ export class ObjectivesService implements vscode.Disposable {
   private async load(): Promise<void> {
     const repoPath = this.servableRepo(this.context.settled);
     if (!repoPath) return;
-    const epoch = this.serverEpoch;
+    const epoch = this.epoch;
     const key = normalizeFsPath(repoPath);
     this.trackPending(key, 1);
     try {
       const snapshot = await this.rpc.snapshot(repoPath);
       logOutputChannel.info(`[objectives] requested snapshot repo=${snapshot['repo-root']} state=${snapshot.state} count=${snapshot.objectives.length}`);
-      if (epoch === this.serverEpoch) this.store(snapshot);
+      if (epoch === this.epoch) this.store(snapshot);
     } catch (error) {
       logOutputChannel.warn(`[objectives] request failed: ${String(error)}`);
     } finally {
