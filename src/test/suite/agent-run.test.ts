@@ -292,17 +292,17 @@ suite('Agent run Test Suite', () => {
       fs.rmSync(ioDir, { recursive: true, force: true });
     });
 
-    test('runFixGoal scores the proposal of the fix-goal skill', async function () {
-      this.timeout(20000);
-      const goal: ScoreGoalTarget = {
-        goalId: 2,
-        metricId: 'average-code-health',
-        operator: 'greater-than-or-equal',
-        target: 8,
-        baseline: 6.2,
-        repoRoot: workDir,
-        path: 'test.ts',
-      };
+    const proposal = 'function test() {}\n';
+    const scoreGoal = (target: number): ScoreGoalTarget => ({
+      goalId: 2,
+      metricId: 'average-code-health',
+      operator: 'greater-than-or-equal',
+      target,
+      baseline: 6.2,
+      repoRoot: workDir,
+      path: 'test.ts',
+    });
+    const activateFixGoal = () =>
       fakeAgent.activate({
         outputFile: FIX_GOAL_SKILL.outputFile,
         output: {
@@ -310,19 +310,44 @@ suite('Agent run Test Suite', () => {
           task_id: 't',
           fix_result: 'target_reached',
           confidence: 'high',
-          whole_file_content: 'function test() {}\n',
+          whole_file_content: proposal,
           generated_at: '2026-11-16T00:00:00Z',
         },
       });
+    const scoresAre = (body: number | undefined, proposed: number, scored: string[] = []) => async (content: string) => {
+      scored.push(content);
+      return content === fnBody ? body : proposed;
+    };
+    const savedFile = () => fs.readFileSync(document.fileName, 'utf-8');
+
+    test('runFixGoal scores the proposal of the fix-goal skill', async function () {
+      this.timeout(20000);
+      activateFixGoal();
       const scored: string[] = [];
-      const response = await AgentRefactoringService.runFixGoal(document, fnToRefactor(), goal, async (content) => {
-        scored.push(content);
-        return 8.5;
-      });
+      const response = await AgentRefactoringService.runFixGoal(document, fnToRefactor(), scoreGoal(8), scoresAre(6.2, 8.5, scored));
       assert.deepStrictEqual(
         { outcome: response['goal-outcome'], scored, skill: fakeAgent.invocation()?.args[0] },
-        { outcome: 'reached', scored: ['function test() {}\n'], skill: 'skill:fix-goal' }
+        { outcome: 'reached', scored: [fnBody, proposal], skill: 'skill:fix-goal' }
       );
+    });
+
+    test('runFixGoal judges the proposal against the score of the saved file, not the snapshot', async function () {
+      this.timeout(20000);
+      activateFixGoal();
+      const response = await AgentRefactoringService.runFixGoal(document, fnToRefactor(), scoreGoal(9), scoresAre(8, 7));
+      assert.deepStrictEqual(
+        { outcome: response['goal-outcome'], baseline: (fakeAgent.invocation()?.input as any).baseline, file: savedFile() },
+        { outcome: 'unable', baseline: 8, file: fnBody }
+      );
+    });
+
+    test('runFixGoal stops before the agent runs when the saved file cannot be scored', async () => {
+      activateFixGoal();
+      await assert.rejects(
+        AgentRefactoringService.runFixGoal(document, fnToRefactor(), scoreGoal(9), scoresAre(undefined, 7)),
+        /Could not score the current file with CodeScene/
+      );
+      assert.deepStrictEqual({ invocation: fakeAgent.invocation(), file: savedFile() }, { invocation: undefined, file: fnBody });
     });
   });
 
