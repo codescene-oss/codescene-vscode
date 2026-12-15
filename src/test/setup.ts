@@ -199,6 +199,11 @@ let mockGitRepositories: any[] = [];
 let mockFindFilesResults: any[] = [];
 
 const appliedEdits: WorkspaceEditStub[] = [];
+let editsAccepted = true;
+
+export function refuseEdits(refuse = true) {
+  editsAccepted = !refuse;
+}
 
 export function getAppliedEdits(): readonly WorkspaceEditStub[] {
   return appliedEdits;
@@ -206,6 +211,7 @@ export function getAppliedEdits(): readonly WorkspaceEditStub[] {
 
 export function resetAppliedEdits() {
   appliedEdits.length = 0;
+  editsAccepted = true;
 }
 
 function createMockTextEditor(documentOrUri: any) {
@@ -483,6 +489,7 @@ const vscodeStub = {
       return mockFindFilesResults;
     },
     applyEdit: async (edit: WorkspaceEditStub) => {
+      if (!editsAccepted) return false;
       appliedEdits.push(edit);
       return true;
     },

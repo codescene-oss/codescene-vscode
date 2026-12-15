@@ -17,7 +17,7 @@ import { SAVE_AND_REFACTOR } from '../../refactoring/unsaved-changes';
 import { flushPromises } from '../fakes/fake-auth-transport';
 import { createMockExtensionContext } from '../mocks/mock-extension-context';
 import { TestTextDocument } from '../mocks/test-text-document';
-import { getAppliedEdits, getMockProgress, resetAppliedEdits, resetMockProgress } from '../setup';
+import { getAppliedEdits, getMockProgress, refuseEdits, resetAppliedEdits, resetMockProgress } from '../setup';
 
 const original = 'a\nb\n';
 const fixed = 'c\n';
@@ -215,6 +215,17 @@ suite('Fix goal run Test Suite', () => {
     assert.deepStrictEqual({ edits: editTexts(), saved, warnings: warnings.length }, { edits: [fixed], saved: [fixed], warnings: 1 });
   });
 
+  const undoFailures = [
+    { name: 'saving fails', fail: () => document.setOnSave(() => false), expect: { warnings: [], errors: ['Could not open or undo the goal fix in file.ts. See the CodeScene output for details.'] } },
+    { name: 'the editor refuses the edit', fail: () => refuseEdits(), expect: { warnings: ['file.ts changed after the goal fix was applied, so it was not undone.'], errors: [] } },
+  ];
+  for (const { name, fail, expect } of undoFailures) {
+    test(`Undo reports that it did not undo when ${name}`, async () => {
+      await answered(UNDO_GOAL_FIX, fail);
+      assert.deepStrictEqual({ warnings, errors }, expect);
+    });
+  }
+
   const failures: Array<{ name: string; finish: (deferred: Deferred) => void; before?: () => void; expect: { edits: number; infos: number; warnings: number; errors: number } }> = [
     { name: 'the agent fails', finish: (d) => d.reject(new Error('boom')), expect: { edits: 0, infos: 0, warnings: 0, errors: 1 } },
     { name: 'the agent finds no improvement', finish: (d) => d.resolve(responseWith(original, 'unable')), expect: { edits: 0, infos: 1, warnings: 0, errors: 0 } },
@@ -222,6 +233,22 @@ suite('Fix goal run Test Suite', () => {
       name: 'the file changed while the agent worked',
       finish: (d) => {
         document.setText('mine\n');
+        d.resolve(responseWith(fixed));
+      },
+      expect: { edits: 0, infos: 0, warnings: 1, errors: 0 },
+    },
+    {
+      name: 'saving the fix fails',
+      finish: (d) => {
+        document.setOnSave(() => false);
+        d.resolve(responseWith(fixed));
+      },
+      expect: { edits: 1, infos: 0, warnings: 0, errors: 1 },
+    },
+    {
+      name: 'the editor refuses the fix',
+      finish: (d) => {
+        refuseEdits();
         d.resolve(responseWith(fixed));
       },
       expect: { edits: 0, infos: 0, warnings: 1, errors: 0 },
