@@ -7,7 +7,7 @@ export class TestTextDocument implements vscode.TextDocument {
   private _languageId: string;
   private _version: number;
   private _isDirty = false;
-  private _onSave?: () => void;
+  private _onSave?: () => boolean | void;
 
   constructor(filePath: string, content: string, languageId: string, version: number = 1) {
     this._fileName = filePath;
@@ -78,14 +78,14 @@ export class TestTextDocument implements vscode.TextDocument {
   validateRange(range: vscode.Range): vscode.Range { return range; }
   validatePosition(position: vscode.Position): vscode.Position { return position; }
   save(): Thenable<boolean> {
-    this._onSave?.();
-    this._isDirty = false;
-    return Promise.resolve(true);
+    const saved = this._onSave?.() !== false;
+    if (saved) this._isDirty = false;
+    return Promise.resolve(saved);
   }
   setText(newContent: string): void {
     this._content = newContent;
   }
-  setOnSave(callback: () => void): void {
+  setOnSave(callback: () => boolean | void): void {
     this._onSave = callback;
   }
 }

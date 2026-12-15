@@ -96,7 +96,7 @@ suite('Goal work session messages', () => {
   });
 
   test('start-sends-rpc-with-snapshot-repo-root-test', async () => {
-    service.setContext({ active: true, settled: true, repoPath: REPO_A });
+    service.setContext({ active: true, signedIn: true, settled: true, repoPath: REPO_A });
     await flushPromises();
     transport.notify(snapshotFor(REPO_A, 123));
     transport.setWorkSessionStartResult({ result: 'started' });
@@ -112,7 +112,7 @@ suite('Goal work session messages', () => {
   });
 
   test('start-uses-snapshot-repo-root-test', async () => {
-    service.setContext({ active: true, settled: true, repoPath: REPO_B });
+    service.setContext({ active: true, signedIn: true, settled: true, repoPath: REPO_B });
     await flushPromises();
     transport.notify(snapshotFor(REPO_B, 456));
     transport.setWorkSessionStartResult({ result: 'started' });
@@ -126,7 +126,7 @@ suite('Goal work session messages', () => {
   });
 
   test('started-shows-no-notification-test', async () => {
-    service.setContext({ active: true, settled: true, repoPath: REPO_A });
+    service.setContext({ active: true, signedIn: true, settled: true, repoPath: REPO_A });
     await flushPromises();
     transport.notify(snapshotFor(REPO_A, 1));
     transport.setWorkSessionStartResult({ result: 'started' });
@@ -138,7 +138,7 @@ suite('Goal work session messages', () => {
   });
 
   test('unavailable-shows-no-notification-test', async () => {
-    service.setContext({ active: true, settled: true, repoPath: REPO_A });
+    service.setContext({ active: true, signedIn: true, settled: true, repoPath: REPO_A });
     await flushPromises();
     transport.notify(snapshotFor(REPO_A, 1));
     transport.setWorkSessionStartResult({ result: 'unavailable' });
@@ -150,7 +150,7 @@ suite('Goal work session messages', () => {
   });
 
   test('goal-inactive-shows-exact-copy-test', async () => {
-    service.setContext({ active: true, settled: true, repoPath: REPO_A });
+    service.setContext({ active: true, signedIn: true, settled: true, repoPath: REPO_A });
     await flushPromises();
     transport.notify(snapshotFor(REPO_A, 1));
     transport.setWorkSessionStartResult({ result: 'goal-inactive' });
@@ -163,7 +163,7 @@ suite('Goal work session messages', () => {
   });
 
   test('parent-inactive-shows-exact-copy-test', async () => {
-    service.setContext({ active: true, settled: true, repoPath: REPO_A });
+    service.setContext({ active: true, signedIn: true, settled: true, repoPath: REPO_A });
     await flushPromises();
     transport.notify(snapshotFor(REPO_A, 1));
     transport.setWorkSessionStartResult({ result: 'parent-inactive' });
@@ -176,7 +176,7 @@ suite('Goal work session messages', () => {
   });
 
   test('network-shows-exact-copy-test', async () => {
-    service.setContext({ active: true, settled: true, repoPath: REPO_A });
+    service.setContext({ active: true, signedIn: true, settled: true, repoPath: REPO_A });
     await flushPromises();
     transport.notify(snapshotFor(REPO_A, 1));
     transport.setWorkSessionStartResult({ result: 'network' });
@@ -189,7 +189,7 @@ suite('Goal work session messages', () => {
   });
 
   test('scope-missing-shows-exact-copy-and-action-test', async () => {
-    service.setContext({ active: true, settled: true, repoPath: REPO_A });
+    service.setContext({ active: true, signedIn: true, settled: true, repoPath: REPO_A });
     await flushPromises();
     transport.notify(snapshotFor(REPO_A, 1));
     transport.setWorkSessionStartResult({ result: 'scope-missing' });
@@ -202,7 +202,7 @@ suite('Goal work session messages', () => {
   });
 
   test('scope-missing-action-runs-reauthorize-test', async () => {
-    service.setContext({ active: true, settled: true, repoPath: REPO_A });
+    service.setContext({ active: true, signedIn: true, settled: true, repoPath: REPO_A });
     await flushPromises();
     transport.notify(snapshotFor(REPO_A, 1));
     transport.setWorkSessionStartResult({ result: 'scope-missing' });
@@ -215,7 +215,7 @@ suite('Goal work session messages', () => {
 
   test('scope-missing-without-reauthorize-shows-token-copy-test', async () => {
     reauthorizable = false;
-    service.setContext({ active: true, settled: true, repoPath: REPO_A });
+    service.setContext({ active: true, signedIn: true, settled: true, repoPath: REPO_A });
     await flushPromises();
     transport.notify(snapshotFor(REPO_A, 1));
     transport.setWorkSessionStartResult({ result: 'scope-missing' });
@@ -232,7 +232,7 @@ suite('Goal work session messages', () => {
   });
 
   test('signed-out-shows-exact-copy-and-action-test', async () => {
-    service.setContext({ active: true, settled: true, repoPath: REPO_A });
+    service.setContext({ active: true, signedIn: true, settled: true, repoPath: REPO_A });
     await flushPromises();
     transport.notify(snapshotFor(REPO_A, 1));
     transport.setWorkSessionStartResult({ result: 'signed-out' });
@@ -245,7 +245,7 @@ suite('Goal work session messages', () => {
   });
 
   test('signed-out-action-runs-sign-in-command-test', async () => {
-    service.setContext({ active: true, settled: true, repoPath: REPO_A });
+    service.setContext({ active: true, signedIn: true, settled: true, repoPath: REPO_A });
     await flushPromises();
     transport.notify(snapshotFor(REPO_A, 1));
     transport.setWorkSessionStartResult({ result: 'signed-out' });
@@ -257,7 +257,7 @@ suite('Goal work session messages', () => {
   });
 
   test('start-rejected-by-restart-shows-network-test', async () => {
-    service.setContext({ active: true, settled: true, repoPath: REPO_A });
+    service.setContext({ active: true, signedIn: true, settled: true, repoPath: REPO_A });
     await flushPromises();
     transport.notify(snapshotFor(REPO_A, 1));
     transport.failRequests(new Error('Connection refused'));
@@ -271,7 +271,7 @@ suite('Goal work session messages', () => {
   });
 
   test('start-without-capability-is-ignored-test', async () => {
-    service.setContext({ active: true, settled: true, repoPath: REPO_A });
+    service.setContext({ active: true, signedIn: true, settled: true, repoPath: REPO_A });
     await flushPromises();
     transport.notify(snapshotFor(REPO_A, 1));
     capable = false;
@@ -286,7 +286,7 @@ suite('Goal work session messages', () => {
   });
 
   test('goal-not-in-any-snapshot-is-ignored-test', async () => {
-    service.setContext({ active: true, settled: true, repoPath: REPO_A });
+    service.setContext({ active: true, signedIn: true, settled: true, repoPath: REPO_A });
     await flushPromises();
     transport.notify(snapshotFor(REPO_A, 999)); // Different goal ID
     transport.setWorkSessionStartResult({ result: 'started' });
@@ -300,7 +300,7 @@ suite('Goal work session messages', () => {
   });
 
   test('multi-repo-finds-correct-snapshot-test', async () => {
-    service.setContext({ active: true, settled: true, repoPath: REPO_A });
+    service.setContext({ active: true, signedIn: true, settled: true, repoPath: REPO_A });
     await flushPromises();
     transport.notify(snapshotFor(REPO_A, 100));
     transport.notify(snapshotFor(REPO_B, 200));

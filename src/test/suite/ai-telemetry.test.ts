@@ -12,7 +12,7 @@ import { DevtoolsError } from '../../devtools-api/devtools-error';
 import { AbortError } from '../../devtools-api/abort-error';
 import { AgentAuthError } from '../../auth-error';
 import { failureReason, logAiStage } from '../../refactoring/ai-telemetry';
-import { mockConfiguration, restoreDefaultConfiguration, setMockGitRepositories, clearMockGitRepositories, setMockExtensionForTelemetry, resetMockExtensionForTelemetry, getWebviewMessageHandler, resetWebviewPanelMocks } from '../setup';
+import { mockConfiguration, refuseEdits, resetAppliedEdits, restoreDefaultConfiguration, setMockGitRepositories, clearMockGitRepositories, setMockExtensionForTelemetry, resetMockExtensionForTelemetry, getWebviewMessageHandler, resetWebviewPanelMocks } from '../setup';
 import { createMockExtensionContext } from '../mocks/mock-extension-context';
 import { CsExtensionState } from '../../cs-extension-state';
 import { FixGoalTarget, ScoreGoalTarget } from '../../refactoring/agent-types';
@@ -849,6 +849,7 @@ suite('AI Telemetry Test Suite', () => {
     });
 
     teardown(() => {
+      resetAppliedEdits();
       Object.assign((vscode as any).window, originalWindow);
       DevtoolsAPI.postRefactoring = originalPostRefactoring;
       (DevtoolsAPI as any).ideServer = originalIdeServer;
@@ -948,6 +949,27 @@ suite('AI Telemetry Test Suite', () => {
       assert.strictEqual(failedEvents[0].reason, 'file-changed', 'Should include reason file-changed');
       assert.strictEqual(warnings.length, 1, 'Should show warning when file changed');
     });
+
+    const applyFailures = [
+      { name: 'saving the fix fails', fail: () => document.setOnSave(() => false), reason: 'agent-error' },
+      { name: 'the editor refuses the fix', fail: () => refuseEdits(), reason: 'file-changed' },
+    ];
+    for (const { name, fail, reason } of applyFailures) {
+      test(`emits failed instead of applied when ${name}`, async () => {
+        const request = new RefactoringRequest(createMockFnToRefactor(), document, false, createMockGoal());
+        fail();
+        const run = runGoalFix(request);
+        await flushPromises();
+        pending[0].resolve(responseWith(fixed));
+        await run;
+        const stages = capturedEvents.filter((e) => e['event-name'].startsWith('ai-fix-task-')).map((e) => e['event-name']);
+        const failed = capturedEvents.find((e) => e['event-name'] === 'ai-fix-task-failed');
+        assert.deepStrictEqual(
+          { applied: stages.includes('ai-fix-task-applied'), reason: failed?.reason, infos: infos.length },
+          { applied: false, reason, infos: 0 }
+        );
+      });
+    }
 
     test('fix-task never emits presented, diff-shown, copied or discarded', async () => {
       const fnToRefactor = createMockFnToRefactor();

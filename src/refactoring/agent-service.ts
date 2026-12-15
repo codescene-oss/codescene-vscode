@@ -370,9 +370,10 @@ export class AgentRefactoringService {
     onProgress?: ProgressCallback
   ): Promise<RefactorResponse> {
     AgentRefactoringService.requireSaved(document);
+    const current = await AgentRefactoringService.withCurrentBaseline(goal, fnToRefactor.body, score);
 
     const taskId = `fix-goal-${uuidv4()}`;
-    const input = AgentRefactoringService.buildFixGoalInput(goal, taskId);
+    const input = AgentRefactoringService.buildFixGoalInput(current, taskId);
 
     logOutputChannel.info(`Agent fix-goal started for task ${taskId}`);
 
@@ -386,7 +387,15 @@ export class AgentRefactoringService {
 
     logOutputChannel.info(`Agent fix-goal completed for task ${taskId}: ${output.fix_result}`);
 
-    return AgentRefactoringService.resolveFixGoal(output, fnToRefactor, goal, score);
+    return AgentRefactoringService.resolveFixGoal(output, fnToRefactor, current, score);
+  }
+
+  private static async withCurrentBaseline(goal: ScoreGoalTarget, body: string, score: ContentScorer): Promise<ScoreGoalTarget> {
+    const baseline = await score(body);
+    if (baseline === undefined) {
+      throw new Error('Could not score the current file with CodeScene');
+    }
+    return { ...goal, baseline };
   }
 
   static async resolveFindingFix(

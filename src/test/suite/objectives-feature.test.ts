@@ -6,7 +6,7 @@ import type { ObjectivesSnapshot } from '../../centralized-webview-framework/typ
 import { handleCWFMessage } from '../../code-health-monitor/home/cwf-message-handlers';
 import type { GoalWorkSessionStartResult } from '../../objectives/goal-work-session-rpc';
 import { setCwfObjectives } from '../../objectives/cwf-objectives';
-import { activateObjectives, type ObjectivesFeature } from '../../objectives/objectives-feature';
+import { activateObjectives, objectivesContext, type ObjectivesFeature } from '../../objectives/objectives-feature';
 import { GOAL_WORK_SESSIONS_CAPABILITY, OBJECTIVES_CAPABILITY } from '../../objectives/objectives-service';
 import { fixture } from '../contract/contract';
 import { flushPromises } from '../fakes/fake-auth-transport';
@@ -35,6 +35,19 @@ function signedIn(reauthorizeNeeded: boolean): Pick<AuthSnapshot, 'active' | 'st
     repo: { path: REPO, name: 'repo-a' },
   };
 }
+
+suite('Objectives feature context', () => {
+  const cases = [
+    { name: 'signed in and not syncing', auth: signedIn(false), expected: { signedIn: true, settled: true } },
+    { name: 'signed in and syncing', auth: { ...signedIn(false), syncing: true }, expected: { signedIn: true, settled: false } },
+    { name: 'signed out', auth: { ...signedIn(false), status: authStatusFixture('signed-out') }, expected: { signedIn: false, settled: false } },
+  ];
+  for (const { name, auth, expected } of cases) {
+    test(`separates being signed in from having settled when ${name}`, () => {
+      assert.deepStrictEqual(objectivesContext(auth), { active: true, ...expected, repoPath: REPO });
+    });
+  }
+});
 
 suite('Objectives feature work sessions', () => {
   let transport: FakeObjectivesTransport;
