@@ -3,7 +3,7 @@ import type { AiPromptMessage, AiPromptPayload, AiPromptTarget } from '../centra
 import type { Review } from '../devtools-api/review-model';
 import type { GoalPromptTarget } from '../objectives/fix-goal-messages';
 import { isFindingGoal } from '../objectives/goal-target';
-import { buildPrompt, PromptFunction, PromptInput, PromptSmell, withGuidance } from './prompt-builder';
+import { buildPrompt, dedupeSmells, hasText, PromptFunction, PromptInput, PromptSmell, withGuidance } from './prompt-builder';
 
 export interface PromptInstructions {
   repo?: string;
@@ -13,6 +13,18 @@ export interface PromptInstructions {
 interface ResolvedInput {
   fsPath: string;
   input: PromptInput;
+}
+
+export interface PromptTelemetry {
+  target: AiPromptTarget['kind'];
+  'smell-count': number;
+  'has-repo-instructions': boolean;
+  'has-personal-instructions': boolean;
+}
+
+export interface BuiltPrompt {
+  text: string;
+  telemetry: PromptTelemetry;
 }
 
 export type ChatTarget = 'auto' | 'clipboard';
@@ -27,6 +39,7 @@ export interface AiPromptDeps {
   copy: (prompt: string) => Promise<void>;
   notify: (message: string) => void;
   log: (message: string) => void;
+  logUsage: (eventName: string, data: Record<string, unknown>) => void;
 }
 
 type FunctionTarget = Extract<AiPromptTarget, { kind: 'function' }>;
@@ -120,28 +133,54 @@ async function goalInput(
   return { fsPath, input };
 }
 
-export async function promptFor(payload: AiPromptPayload, deps: AiPromptDeps): Promise<string | undefined> {
+export async function buildAiPrompt(payload: AiPromptPayload, deps: AiPromptDeps): Promise<BuiltPrompt | string> {
   const resolved =
     payload.target.kind === 'goal' ? await goalInput(payload, payload.target, deps) : await fileOrFunctionInput(payload, deps);
   if (typeof resolved === 'string') {
     deps.log(`[ai-prompt] Cannot build a prompt for goal: ${resolved}`);
-    return undefined;
+    return resolved;
   }
   const { repo, personal } = await deps.instructions(resolved.fsPath);
-  return buildPrompt({ ...resolved.input, repoInstructions: repo, personalInstructions: personal });
+  const input = { ...resolved.input, repoInstructions: repo, personalInstructions: personal };
+  return {
+    text: buildPrompt(input),
+    telemetry: {
+      target: payload.target.kind,
+      'smell-count': dedupeSmells(input.smells).length,
+      'has-repo-instructions': hasText(repo),
+      'has-personal-instructions': hasText(personal),
+    },
+  };
+}
+
+export async function promptFor(payload: AiPromptPayload, deps: AiPromptDeps): Promise<string | undefined> {
+  const built = await buildAiPrompt(payload, deps);
+  return typeof built === 'string' ? undefined : built.text;
+}
+
+type CopyReason = 'requested' | 'no-chat' | 'setting';
+
+function copyReason(message: AiPromptMessage, useChat: boolean): CopyReason {
+  if (message.messageType === 'copy-ai-prompt') return 'requested';
+  return useChat ? 'no-chat' : 'setting';
 }
 
 export async function handleAiPromptMessage(message: AiPromptMessage, deps: AiPromptDeps): Promise<void> {
-  const prompt = await promptFor(message.payload, deps);
-  if (!prompt) {
+  const built = await buildAiPrompt(message.payload, deps);
+  if (typeof built === 'string') {
+    deps.logUsage('ai-prompt-failed', { target: message.payload.target.kind, reason: built });
     deps.notify('CodeScene could not build an AI prompt for this item.');
     return;
   }
-  const wantsChat = message.messageType === 'open-ai-chat' && deps.chatTarget() === 'auto';
-  if (wantsChat && (await deps.openChat(prompt))) return;
-  await deps.copy(prompt);
+  const useChat = message.messageType === 'open-ai-chat' && deps.chatTarget() === 'auto';
+  if (useChat && (await deps.openChat(built.text))) {
+    deps.logUsage('ai-prompt-sent-to-chat', { ...built.telemetry });
+    return;
+  }
+  await deps.copy(built.text);
+  deps.logUsage('ai-prompt-copied', { ...built.telemetry, reason: copyReason(message, useChat) });
   deps.notify(
-    wantsChat
+    useChat
       ? 'No AI chat is available. The CodeScene prompt was copied to the clipboard instead.'
       : 'CodeScene prompt copied to the clipboard. Paste it into your AI assistant.'
   );

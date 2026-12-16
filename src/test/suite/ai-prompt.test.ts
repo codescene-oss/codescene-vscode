@@ -6,6 +6,7 @@ import type { GoalPromptTarget } from '../../objectives/fix-goal-messages';
 import { handleAiPromptMessage, promptFor, type AiPromptDeps, type ChatTarget } from '../../ai-prompt/ai-prompt-messages';
 import { buildPrompt } from '../../ai-prompt/prompt-builder';
 import { capInstructions, MAX_INSTRUCTIONS_LENGTH } from '../../ai-prompt/instructions';
+import { validate } from '../contract/contract';
 
 const repoRoot = path.join('C:', 'repo');
 const fileName = path.join(repoRoot, 'src', 'orders.ts');
@@ -57,6 +58,7 @@ suite('AI prompt Test Suite', () => {
   let chats: string[];
   let copies: string[];
   let notices: string[];
+  let usage: [string, Record<string, unknown>][];
   let deps: AiPromptDeps;
 
   setup(() => {
@@ -66,6 +68,7 @@ suite('AI prompt Test Suite', () => {
     chats = [];
     copies = [];
     notices = [];
+    usage = [];
     deps = {
       review: () => Promise.resolve(review),
       resolveGoal: () => goal,
@@ -82,6 +85,7 @@ suite('AI prompt Test Suite', () => {
       },
       notify: (message) => notices.push(message),
       log: () => {},
+      logUsage: (eventName, data) => usage.push([eventName, data]),
     };
   });
 
@@ -181,6 +185,8 @@ suite('AI prompt Test Suite', () => {
     );
     assert.deepStrictEqual(copies, []);
     assert.strictEqual(notices.length, 1);
+    assert.deepStrictEqual(usage, [['ai-prompt-failed', { target: 'goal', reason: 'goal-not-found' }]]);
+    validate('telemetry-events.json', usage[0][0], usage[0][1]);
   });
 
   const message = (messageType: AiPromptMessage['messageType']): AiPromptMessage => ({
@@ -188,18 +194,28 @@ suite('AI prompt Test Suite', () => {
     payload: { target: fnTarget },
   });
 
+  const sent = { target: 'function', 'smell-count': 2, 'has-repo-instructions': true, 'has-personal-instructions': true };
+
   [
-    { what: 'open-ai-chat opens the chat', type: 'open-ai-chat' as const, chat: true, chats: 1, copies: 0, notices: 0 },
-    { what: 'open-ai-chat copies when no chat is available', type: 'open-ai-chat' as const, chat: false, chats: 1, copies: 1, notices: 1 },
-    { what: 'copy-ai-prompt only copies', type: 'copy-ai-prompt' as const, chat: true, chats: 0, copies: 1, notices: 1 },
-    { what: 'open-ai-chat only copies when set to the clipboard', type: 'open-ai-chat' as const, chat: true, target: 'clipboard' as const, chats: 0, copies: 1, notices: 1 },
+    { what: 'open-ai-chat opens the chat', type: 'open-ai-chat' as const, chat: true, chats: 1, copies: 0, notices: 0, event: ['ai-prompt-sent-to-chat', sent] },
+    { what: 'open-ai-chat copies when no chat is available', type: 'open-ai-chat' as const, chat: false, chats: 1, copies: 1, notices: 1, event: ['ai-prompt-copied', { ...sent, reason: 'no-chat' }] },
+    { what: 'copy-ai-prompt only copies', type: 'copy-ai-prompt' as const, chat: true, chats: 0, copies: 1, notices: 1, event: ['ai-prompt-copied', { ...sent, reason: 'requested' }] },
+    { what: 'open-ai-chat only copies when set to the clipboard', type: 'open-ai-chat' as const, chat: true, target: 'clipboard' as const, chats: 0, copies: 1, notices: 1, event: ['ai-prompt-copied', { ...sent, reason: 'setting' }] },
   ].forEach((c) => {
     test(c.what, async () => {
       chatAvailable = c.chat;
       chatTarget = c.target ?? 'auto';
       await handleAiPromptMessage(message(c.type), deps);
       assert.deepStrictEqual([chats.length, copies.length, notices.length], [c.chats, c.copies, c.notices]);
+      assert.deepStrictEqual(usage, [c.event]);
+      validate('telemetry-events.json', usage[0][0], usage[0][1]);
     });
+  });
+
+  test('blank custom instructions count as none in the telemetry', async () => {
+    deps.instructions = () => Promise.resolve({ repo: '  ', personal: '' });
+    await handleAiPromptMessage(message('copy-ai-prompt'), deps);
+    assert.deepStrictEqual(usage[0][1], { ...sent, 'has-repo-instructions': false, 'has-personal-instructions': false, reason: 'requested' });
   });
 
   test('the guidance of a category is given once, after all its smells', () => {

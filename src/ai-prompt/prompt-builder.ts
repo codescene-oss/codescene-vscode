@@ -87,6 +87,10 @@ function section(title: string, lines: string[]): string[] {
   return lines.length === 0 ? [] : ['', `${title}:`, ...lines];
 }
 
+export function hasText(text: string | undefined): boolean {
+  return Boolean(text?.trim());
+}
+
 function optionalSection(title: string, text: string | undefined): string[] {
   const trimmed = text?.trim();
   return trimmed ? section(title, [trimmed]) : [];

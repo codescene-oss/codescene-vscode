@@ -67,6 +67,7 @@ function extractEventNames(): { events: string[]; violations: string[] } {
     path.join(srcDir, 'telemetry.ts'),
     path.join(srcDir, 'auth', 'auth-feature.ts'),
     path.join(srcDir, 'auth', 'auth-service.ts'),
+    path.join(srcDir, 'ai-prompt', 'index.ts'),
   ].map((p) => path.normalize(p));
 
   for (const file of files) {
@@ -117,7 +118,9 @@ const RETIRED = [
   ...AI_FIX_TASK_STAGES.map((s) => `ai-fix-task-${s}`),
 ];
 
-const EXPECTED = RENAMED.map(([, name]) => name).sort();
+const AI_PROMPT_EVENTS = ['ai-prompt-sent-to-chat', 'ai-prompt-copied', 'ai-prompt-failed'];
+
+const EXPECTED = [...RENAMED.map(([, name]) => name), ...AI_PROMPT_EVENTS].sort();
 
 /** cs-ide's stored name of a catalog name (codescene.devtools.ide.telemetry-names/wire-name). */
 function storedName(eventName: string): string {

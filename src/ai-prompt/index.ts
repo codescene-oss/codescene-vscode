@@ -7,6 +7,7 @@ import Reviewer from '../review/reviewer';
 import type { GoalPromptTarget } from '../objectives/fix-goal-messages';
 import { AiPromptDeps, ChatTarget, handleAiPromptMessage, PromptInstructions } from './ai-prompt-messages';
 import { capInstructions, REPO_INSTRUCTIONS_PATH } from './instructions';
+import Telemetry from '../telemetry';
 
 export const aiPromptMessageTypes = ['open-ai-chat', 'copy-ai-prompt'] as const;
 
@@ -83,6 +84,7 @@ export const defaultAiPromptDeps: AiPromptDeps = {
   copy: async (prompt) => vscode.env.clipboard.writeText(prompt),
   notify: (message) => void vscode.window.showInformationMessage(message),
   log: (message) => logOutputChannel.info(message),
+  logUsage: (eventName, data) => Telemetry.logUsage(eventName, data),
 };
 
 export function handleAiPrompt(message: AiPromptMessage, deps: AiPromptDeps = defaultAiPromptDeps): Promise<void> {
