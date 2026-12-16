@@ -590,7 +590,7 @@ schemaSuite('Contract webview messages Test Suite', () => {
       case 'open-settings':
         assert.deepStrictEqual(
           commands.map((c) => c.command),
-          ['workbench.action.openWorkspaceSettings'],
+          ['workbench.action.openSettings'],
           label
         );
         break;
@@ -645,7 +645,7 @@ schemaSuite('Contract webview messages Test Suite', () => {
           assert.strictEqual(panel.initialized, true);
           assert.strictEqual(getWebviewPostMessageCalls().length, 1);
         } else {
-          assert.strictEqual(commands[0].command, 'workbench.action.openWorkspaceSettings');
+          assert.strictEqual(commands[0].command, 'workbench.action.openSettings');
         }
       }
     } finally {

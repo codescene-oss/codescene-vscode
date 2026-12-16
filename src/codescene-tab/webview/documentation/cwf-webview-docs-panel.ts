@@ -95,14 +95,7 @@ export class CodeSceneCWFDocsTabPanel implements Disposable {
       },
       'open-settings': async () => {
         Telemetry.logUsage('code-health-monitor-open-settings');
-        try {
-          await vscode.commands.executeCommand(
-            'workbench.action.openWorkspaceSettings',
-            getExtensionSettingsFilter()
-          );
-        } catch {
-          await vscode.commands.executeCommand('workbench.action.openSettings', getExtensionSettingsFilter());
-        }
+        await vscode.commands.executeCommand('workbench.action.openSettings', getExtensionSettingsFilter());
       },
       'goto-function-location': () => {
         void showDocAtPosition(params.document, params.issueInfo.position);
