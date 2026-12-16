@@ -89,6 +89,14 @@ suite('CodeSceneCWFDocsTabPanel Test Suite', () => {
     assert.strictEqual(executedCommands[0].args[0], '@ext:CodeScene.codescene-vscode');
   });
 
+  test('prompt messages go to the AI prompt handler', async () => {
+    primeDocsPanel();
+    const handler = getWebviewMessageHandler();
+    await handler!({ messageType: 'copy-ai-prompt', payload: { target: { kind: 'goal', goalId: 1, path: 'a.ts' } } });
+
+    assert.deepStrictEqual(logged.map((e) => e.name), ['ai-prompt-failed']);
+  });
+
   test('open-settings reports code-health-monitor-open-settings', async () => {
     primeDocsPanel();
     const handler = getWebviewMessageHandler();

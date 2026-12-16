@@ -1,10 +1,16 @@
 import * as assert from 'assert';
 import * as path from 'path';
 
-import { getFileExtension, getWorkspaceCwd, safeJsonParse } from '../../utils';
-import { mockWorkspaceFolders, createMockWorkspaceFolder, restoreDefaultWorkspaceFolders } from '../setup';
+import { getFileExtension, getWorkspaceCwd, reportError, safeJsonParse } from '../../utils';
+import { assertLogContains, mockWorkspaceFolders, createMockWorkspaceFolder, resetCapturedLogs, restoreDefaultWorkspaceFolders } from '../setup';
 
 suite('Utils Test Suite', () => {
+  test('reportError explains an HTTP timeout', () => {
+    resetCapturedLogs();
+    reportError({ context: 'Review failed', e: new Error('java.net.http.HttpTimeoutException: request timed out'), consoleOnly: true });
+    assertLogContains('error', 'Review failed. The request timed out.');
+  });
+
   test('getFileExtension', () => {
     assert.strictEqual(getFileExtension(''), '');
     assert.strictEqual(getFileExtension('test-file.txt'), 'txt');
