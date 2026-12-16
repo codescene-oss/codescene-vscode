@@ -105,7 +105,6 @@ export function analysisJobsToCwf(running?: Iterable<string>, queued?: string[],
 export const getHomeData = ({
   fileDeltaData,
   jobs,
-  autoRefactor,
   showOnboarding,
   analysisState,
   totalCount,
@@ -120,7 +119,6 @@ export const getHomeData = ({
     data: {
       fileDeltaData,
       jobs,
-      autoRefactor,
       showOnboarding,
       analysisState,
       totalCount,

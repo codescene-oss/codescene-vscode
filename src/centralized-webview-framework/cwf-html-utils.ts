@@ -3,6 +3,7 @@ import { IdeContextType } from './types';
 import { getUri, nonce } from '../webview-utils';
 import { FeatureFlags } from './types/cwf-feature';
 import { withCwfAuth } from '../auth/cwf-auth';
+import { withAiPrompt } from '../ai-prompt/ai-prompt-flag';
 import type { MessageType } from './types/messages';
 import { linkClickScriptTag } from './link-telemetry';
 export const ideType = 'VSCode';
@@ -122,7 +123,7 @@ function safeJsonStringify(obj: unknown): string {
 }
 
 export function updateRendererMessage(payload: IdeContextType): MessageType {
-  return { messageType: 'update-renderer', payload: withCwfAuth(payload) };
+  return { messageType: 'update-renderer', payload: withAiPrompt(withCwfAuth(payload)) };
 }
 
 export const initialDataContextScriptTag = (ideContext: IdeContextType, scriptNonce: string) => /*html*/ `
@@ -169,7 +170,7 @@ export function initBaseContent(webView: Webview, initialIdeContext: IdeContextT
       <link rel="stylesheet" type="text/css" href="${stylesUri}">
       <title>VSCode React Webview</title>
       ${ideStylesVars}
-      ${initialDataContextScriptTag(withCwfAuth(initialIdeContext), scriptNonce)}
+      ${initialDataContextScriptTag(withAiPrompt(withCwfAuth(initialIdeContext)), scriptNonce)}
       ${linkClickScriptTag(scriptNonce)}
     </head>
     <body>

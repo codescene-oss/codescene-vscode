@@ -11,8 +11,6 @@ import {
 import { handleCWFMessage } from '../../code-health-monitor/home/cwf-message-handlers';
 import { HomeView } from '../../code-health-monitor/home/home-view';
 import { CodeSceneCWFDocsTabPanel } from '../../codescene-tab/webview/documentation/cwf-webview-docs-panel';
-import { CodeSceneCWFAceTabPanel } from '../../codescene-tab/webview/ace/cwf-webview-ace-panel';
-import { CodeSceneCWFAceAcknowledgementTabPanel } from '../../codescene-tab/webview/ace/acknowledgement/cwf-webview-ace-acknowledgement-panel';
 import {
   getWebviewMessageHandler,
   resetWebviewPanelMocks,
@@ -324,34 +322,6 @@ suite('Link telemetry in webviews', () => {
         await handler!(msg);
       },
     },
-    {
-      name: 'ace',
-      send: async (msg: unknown) => {
-        resetWebviewPanelMocks();
-        const panelClass = CodeSceneCWFAceTabPanel as unknown as {
-          _instance?: CodeSceneCWFAceTabPanel;
-        };
-        panelClass._instance?.dispose();
-        panelClass._instance = undefined;
-        void CodeSceneCWFAceTabPanel.instance;
-        const handler = getWebviewMessageHandler();
-        await handler!(msg);
-      },
-    },
-    {
-      name: 'ace acknowledgement',
-      send: async (msg: unknown) => {
-        resetWebviewPanelMocks();
-        const panelClass = CodeSceneCWFAceAcknowledgementTabPanel as unknown as {
-          _instance?: CodeSceneCWFAceAcknowledgementTabPanel;
-        };
-        panelClass._instance?.dispose();
-        panelClass._instance = undefined;
-        void CodeSceneCWFAceAcknowledgementTabPanel.instance;
-        const handler = getWebviewMessageHandler();
-        await handler!(msg);
-      },
-    },
   ];
 
   for (const { name, send } of testCases) {
@@ -360,18 +330,6 @@ suite('Link telemetry in webviews', () => {
         if (name === 'docs') {
           const panelClass = CodeSceneCWFDocsTabPanel as unknown as {
             _instance?: CodeSceneCWFDocsTabPanel;
-          };
-          panelClass._instance?.dispose();
-          panelClass._instance = undefined;
-        } else if (name === 'ace') {
-          const panelClass = CodeSceneCWFAceTabPanel as unknown as {
-            _instance?: CodeSceneCWFAceTabPanel;
-          };
-          panelClass._instance?.dispose();
-          panelClass._instance = undefined;
-        } else if (name === 'ace acknowledgement') {
-          const panelClass = CodeSceneCWFAceAcknowledgementTabPanel as unknown as {
-            _instance?: CodeSceneCWFAceAcknowledgementTabPanel;
           };
           panelClass._instance?.dispose();
           panelClass._instance = undefined;

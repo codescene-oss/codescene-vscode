@@ -1,7 +1,6 @@
 import * as assert from 'assert';
-import * as path from 'path';
 import type { ObjectivesSnapshot, LocalFileResult, ObjectiveRecommendation } from '../../centralized-webview-framework/types/objectives';
-import { resolveFixGoalTarget, handleFixGoal, type FixGoalDeps } from '../../objectives/fix-goal-messages';
+import { resolveFixGoalTarget } from '../../objectives/fix-goal-messages';
 import { fixture } from '../contract/contract';
 
 const full = () => {
@@ -24,34 +23,6 @@ const withFile = (over: Partial<LocalFileResult>) => {
 };
 
 suite('Fix goal messages Test Suite', () => {
-  let opened: string[];
-  let commands: Array<[string, ...unknown[]]>;
-  let logs: string[];
-  let document: any;
-  let deps: FixGoalDeps;
-
-  setup(() => {
-    opened = [];
-    commands = [];
-    logs = [];
-    document = {};
-    deps = {
-      snapshot: () => full(),
-      enabled: () => true,
-      openDocument: (fsPath: string) => {
-        opened.push(fsPath);
-        return Promise.resolve(document);
-      },
-      executeCommand: (command: string, ...args: unknown[]) => {
-        commands.push([command, ...args]);
-        return Promise.resolve(undefined);
-      },
-      log: (message: string) => {
-        logs.push(message);
-      },
-    };
-  });
-
   test('resolveFixGoalTarget takes target, baseline and operator from the file of the goal', () => {
     assert.deepStrictEqual(resolveFixGoalTarget(full(), 2, 'src/orders.js'), {
       goalId: 2,
@@ -140,48 +111,6 @@ suite('Fix goal messages Test Suite', () => {
     test(`resolveFixGoalTarget rejects a recommendation Goal: ${c.name}`, () => {
       if (c.strip) delete c.snapshot.objectives[0].subject.recommendation;
       assert.strictEqual(resolveFixGoalTarget(c.snapshot, 2, 'src/orders.js'), c.reason);
-    });
-  }
-
-  test('handleFixGoal opens the file under the repository root and runs the goal', async () => {
-    await handleFixGoal(2, 'src/orders.js', deps);
-    assert.deepStrictEqual(
-      { opened, commands },
-      {
-        opened: [path.join('/work/fake-repo', 'src/orders.js')],
-        commands: [
-          [
-            'codescene.requestAndPresentRefactoring',
-            document,
-            'objectives',
-            undefined,
-            false,
-            undefined,
-            resolveFixGoalTarget(full(), 2, 'src/orders.js'),
-          ],
-        ],
-      }
-    );
-  });
-
-  for (const c of [
-    { name: 'agent disabled', over: { enabled: () => false }, expectCommands: 0 },
-    { name: 'goal gone', over: { snapshot: () => undefined }, expectCommands: 0 },
-    { name: 'file cannot be opened', over: { openDocument: () => Promise.reject(new Error('ENOENT')) }, expectCommands: 0 },
-    {
-      name: 'the refactoring command fails',
-      over: {
-        executeCommand: (command: string, ...args: unknown[]) => {
-          commands.push([command, ...args]);
-          return Promise.reject(new Error('boom'));
-        },
-      },
-      expectCommands: 1,
-    },
-  ]) {
-    test(`handleFixGoal does nothing but log when ${c.name}`, async () => {
-      await handleFixGoal(2, 'src/orders.js', { ...deps, ...c.over });
-      assert.deepStrictEqual({ commands: commands.length, logged: logs.length }, { commands: c.expectCommands, logged: 1 });
     });
   }
 });

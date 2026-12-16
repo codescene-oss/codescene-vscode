@@ -69,23 +69,23 @@ Location: `Code Health Monitor` > `Extension Settings`
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
 | **Enable Review Code Lenses** | Boolean | true | Enables/Disables showing Code Health Score and Code Smells in the active documents |
-| **Enable Auto Refactor** | Boolean | true | Enables/Disables the CodeScene Refactoring Agent |
-| **Agent Model** | String | `anthropic/claude-sonnet-5-5` | Model the Refactoring Agent uses. Left at the default, it follows the credentials you set: Anthropic, then OpenAI, then Google, then Amazon Bedrock. |
-| **Agent Model Override** | String | - | Any `provider/model` identifier. Overrides **Agent Model** when set. |
-| **Provider Options** | Object | - | Amazon Bedrock `amazon-bedrock:profile` and `amazon-bedrock:region` for the Refactoring Agent. |
 | **Server URL** | String | - | CodeScene server for browser sign-in. Empty uses `CS_ONPREM_URL`, then CodeScene Cloud. Used when Experimental: Sign In is on. |
-| **Auth Token** | String | - | Personal access token — an alternative to signing in, for WSL, remote and headless environments. Also used for refactoring. Browser sign-in is recommended. |
+| **Auth Token** | String | - | Personal access token — an alternative to signing in, for WSL, remote and headless environments. Browser sign-in is recommended. |
 | **Experimental: Sign In** | Boolean | false | Sign in to CodeScene in the browser (experimental). Requires a CodeScene IDE server with sign-in support. |
+| **AI Prompt: Personal Instructions** | String | - | Your own instructions, added to every prompt from **Send to chat** and **Copy prompt to clipboard**. |
+| **AI Prompt: Send To Chat** | `auto`, `clipboard` | `auto` | Where **Send to chat** sends the prompt: VS Code's built-in AI chat when it is available, or always the clipboard. |
 | **Enable Telemetry** | Boolean | true | Enable/Disable collecting anonymized telemetry for tracking usage and feature engagement. |
 
-### Refactoring Agent ###
+### Fixing issues with your AI assistant ###
 
-The Refactoring Agent runs with your own model provider account. Run **CodeScene: Set Refactoring Agent API key** to add an Anthropic, OpenAI or Google API key; keys are kept in VS Code secure storage, not in `settings.json`. For Amazon Bedrock, set **Provider Options** to an AWS profile and region instead. Run **CodeScene: test provider connectivity** to check the setup.
+When you are signed in to CodeScene (or have set an **Auth Token**), next to a code smell or a Goal, **Send to chat** opens a new Copilot Chat with a prompt that names the file, the function, the code smells and CodeScene's guidance for them. The prompt is typed in but not sent, so you can edit it first. Without an AI chat in VS Code, or with AI features turned off, the prompt is copied to the clipboard instead. **Copy prompt to clipboard** only copies it, for use with any other assistant. If you use an assistant with its own chat, such as Claude Code, set **AI Prompt: Send To Chat** to `clipboard`.
+
+To add instructions for everyone working in a repository, commit them to `.codescene/ai-prompt.md`. They are added to every prompt, before your **AI Prompt: Personal Instructions**.
 
 ### Debug logging ###
 
 CodeScene writes diagnostics to the **CodeScene Log** output channel and follows Visual Studio Code's log level (`info`, `debug`, `warn`, and `error`). CLI process lifecycle and JSON-RPC request/response summaries are logged at **Info**. To see workspace, repository, and review decision logs as well, run `Developer: Set Log Level...` and choose **Debug**.
 
-Source code, auth tokens, encoded refactor payloads, returned refactored code, device IDs, and telemetry user identifiers are not written to the log.
+Source code, auth tokens, device IDs, and telemetry user identifiers are not written to the log.
 
 _* Available time-limited for non CodeScene customers._

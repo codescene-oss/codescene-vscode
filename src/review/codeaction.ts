@@ -5,8 +5,6 @@ import { toDocsParamsRanged } from '../documentation/commands';
 import { reviewDocumentSelector } from '../language-support';
 import { isDefined } from '../utils';
 import Reviewer from './reviewer';
-import { aceUsable } from '../devtools-api';
-import { findFnToRefactor } from '../refactoring/utils';
 import { buildInsertText, getLineIndentation } from '../utils/codeaction-utils';
 
 export function register(context: vscode.ExtensionContext) {
@@ -59,38 +57,12 @@ export class ReviewCodeActionProvider implements vscode.CodeActionProvider, vsco
 
     const actions: vscode.CodeAction[] = [];
 
-    await this.addRefactorAction(document, reviewCacheItem, codeSmells, actions);
     await this.addExplainActions(document, reviewCacheItem, codeSmells, diagnosticsInRange, actions);
     this.addDisableAction(document, diagnosticsInRange, actions);
 
     if (actions.length === 0) return;
 
     return actions;
-  }
-
-  private async addRefactorAction(
-    document: vscode.TextDocument,
-    reviewCacheItem: any,
-    codeSmells: any[],
-    actions: vscode.CodeAction[]
-  ) {
-    if (!aceUsable()) {
-      return;
-    }
-
-    const fnToRefactor = await findFnToRefactor(document, codeSmells[0]);
-
-    if (!fnToRefactor) return;
-
-    const refactorHighligting = new vscode.Diagnostic(fnToRefactor.vscodeRange, 'Function to refactor');
-    const refactorAction = new vscode.CodeAction('Refactor using CodeScene Agent', vscode.CodeActionKind.QuickFix);
-    refactorAction.diagnostics = [refactorHighligting];
-    refactorAction.command = {
-      command: 'codescene.requestAndPresentRefactoring',
-      title: 'Refactor using CodeScene Agent',
-      arguments: [document, 'codeaction', fnToRefactor],
-    };
-    actions.push(refactorAction);
   }
 
   private async addExplainActions(
@@ -103,8 +75,6 @@ export class ReviewCodeActionProvider implements vscode.CodeActionProvider, vsco
     const reviewResultRaw = await reviewCacheItem.review.reviewResult;
     const reviewResult: Review | undefined = reviewResultRaw && typeof reviewResultRaw === 'object' ? reviewResultRaw : undefined;
 
-    const fnToRefactor = await findFnToRefactor(document, codeSmells[0]);
-
     codeSmells.forEach((codeSmell) => {
       const { category } = codeSmell;
       if (!category) return;
@@ -115,7 +85,7 @@ export class ReviewCodeActionProvider implements vscode.CodeActionProvider, vsco
       action.command = {
         command: 'codescene.openInteractiveDocsPanel',
         title,
-        arguments: [toDocsParamsRanged(category, document, codeSmell, { fnToRefactor, reviewResult }), 'codeaction'],
+        arguments: [toDocsParamsRanged(category, document, codeSmell, { reviewResult }), 'codeaction'],
       };
       actions.push(action);
     });

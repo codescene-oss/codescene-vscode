@@ -12,7 +12,7 @@ import { fixture } from '../contract/contract';
 import { flushPromises } from '../fakes/fake-auth-transport';
 import { FakeObjectivesTransport } from '../fakes/fake-objectives-transport';
 import { authStatusFixture } from '../fixtures/auth/auth-fixtures';
-import { DevtoolsAPI } from '../../devtools-api';
+import { defaultAiPromptDeps } from '../../ai-prompt';
 import type { ObjectivesField } from '../../centralized-webview-framework/types';
 import { getHomeData } from '../../code-health-monitor/home/home-props-utils';
 
@@ -217,7 +217,6 @@ suite('Objectives feature fix goal', () => {
     setCwfObjectives(undefined);
     (vscode.commands as any).executeCommand = originalExecute;
     (vscode.workspace as any).openTextDocument = originalOpenTextDocument;
-    DevtoolsAPI.disableAce();
   });
 
   async function activate(): Promise<void> {
@@ -230,15 +229,17 @@ suite('Objectives feature fix goal', () => {
     await flushPromises();
   }
 
-  test('routes a fix-goal webview message to the requestAndPresentRefactoring command', async () => {
-    DevtoolsAPI.enableAce();
+  test('resolves a goal of the snapshot for the AI prompt', async () => {
+    await activate();
+    const resolved = defaultAiPromptDeps.resolveGoal(GOAL_ID, path);
+    assert.ok(typeof resolved !== 'string', String(resolved));
+    assert.strictEqual(resolved.target.repoRoot, REPO);
+  });
+
+  test('a fix-goal webview message runs no command', async () => {
     await activate();
     await handleCWFMessage({} as any, { messageType: 'fix-goal', payload: { goalId: GOAL_ID, path } });
-    assert.strictEqual(executed.length, 1);
-    assert.strictEqual(executed[0].command, 'codescene.requestAndPresentRefactoring');
-    assert.strictEqual(executed[0].args[1], 'objectives');
-    const target = executed[0].args[5] as any;
-    assert.strictEqual(target.repoRoot, REPO);
+    assert.strictEqual(executed.length, 0);
   });
 
   test('publishes the loading state to the home payload until the snapshot arrives', async () => {

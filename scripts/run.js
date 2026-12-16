@@ -83,8 +83,6 @@ const steps = {
   esbuild: () => nodeStep('esbuild', path.join(root, 'esbuild.js'), [], 300),
   esbuildOnly: () => nodeStep('esbuild', path.join(root, 'esbuild.js'), [], 180, { CS_BUILD_SKIP_CHECKS: 'true' }),
   updatecwf: () => nodeStep('update CWF', path.join(__dirname, 'update-cwf.js'), [], 600),
-  updateagent: () =>
-    nodeStep('update cs-agent', path.join(__dirname, 'update-cs-agent.js'), process.env.FORCE ? ['--force'] : [], 300),
   cleanOut: () => inProcessStep('clean out', () => fs.rmSync(path.join(root, 'out'), { recursive: true, force: true })),
   checkCwf: () =>
     inProcessStep('check CWF', () => {
@@ -125,9 +123,8 @@ function requireTestName() {
 const tasks = {
   lint: () => [steps.commitlint(), steps.eslint()],
   tsc: () => [steps.tscNoEmit()],
-  build: () => [steps.updatecwf(), steps.updateagent(), steps.esbuild()],
+  build: () => [steps.updatecwf(), steps.esbuild()],
   updatecwf: () => [steps.updatecwf()],
-  updateagent: () => [steps.updateagent()],
   clean: () => [steps.cleanOut()],
   pretest: () => [...testPreparation(), steps.eslint()],
   test1: () => [...testPreparation(), steps.mocha(requireTestName(), 900)],

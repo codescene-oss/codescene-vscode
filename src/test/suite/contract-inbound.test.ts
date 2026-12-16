@@ -82,7 +82,6 @@ const deltaFields = declared<Delta>({
   'function-level-findings': declared<FunctionFinding>({
     'change-details': changeDetail,
     function: declared<DeltaFunction>({ name: true, range }),
-    refactorableFn: false, // attached by the extension after the fact, never received
   }),
   'score-change': true,
   'old-score': true,

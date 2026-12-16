@@ -7,7 +7,6 @@ import { TestTextDocument } from '../mocks/test-text-document';
 import { createMockExtensionContext } from '../mocks/mock-extension-context';
 import {
   getWebviewMessageHandler,
-  getWebviewPostMessageCalls,
   resetWebviewPanelMocks,
 } from '../setup';
 import { initExtensionId } from '../../extension-id';
@@ -70,23 +69,6 @@ suite('CodeSceneCWFDocsTabPanel Test Suite', () => {
     const panel = CodeSceneCWFDocsTabPanel.instance as any;
     panel.state = createDocsParams();
   }
-
-  suite('ACE state listeners', () => {
-    test('refreshAceState posts update when ACE state changes', async () => {
-      primeDocsPanel();
-      getWebviewPostMessageCalls().length = 0;
-
-      (CsExtensionState as any)._instance.aceStateChangedEmitter.fire();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-
-      assert.ok(
-        getWebviewPostMessageCalls().some(
-          (msg: any) => msg?.messageType === 'update-renderer'
-        ),
-        'Expected update-renderer postMessage after ACE state change'
-      );
-    });
-  });
 
   test('open-settings uses workspace settings when available', async () => {
     vscode.commands.executeCommand = ((command: string, ...args: unknown[]) => {

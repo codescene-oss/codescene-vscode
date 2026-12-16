@@ -24,7 +24,6 @@ type RunnerState = 'running' | 'idle';
 
 interface CsFeatures {
   analysis: AnalysisFeature;
-  ace: CsFeature;
 }
 
 export interface ExtensionAuthState {
@@ -38,7 +37,6 @@ export interface CsStateProperties {
   features: CsFeatures;
 }
 
-const acknowledgedAceUsageKey = 'acknowledgedAceUsage';
 const telemetryNoticeShownKey = 'telemetryNoticeShown';
 
 /**
@@ -54,15 +52,11 @@ export class CsExtensionState {
   private authChangedEmitter = new vscode.EventEmitter<void>();
   readonly onAuthChanged = this.authChangedEmitter.event;
 
-  private aceStateChangedEmitter = new vscode.EventEmitter<void>();
-  readonly onAceStateChanged = this.aceStateChangedEmitter.event;
-
   constructor(private readonly context: vscode.ExtensionContext) {
     this.stateProperties = {
       auth: { active: false, status: null },
       features: {
         analysis: { state: 'loading' },
-        ace: { state: 'loading' },
       },
     };
     this.extensionUri = context.extensionUri;
@@ -77,7 +71,7 @@ export class CsExtensionState {
   }
 
   private setupGlobalStateSync() {
-    this.context.globalState.setKeysForSync([acknowledgedAceUsageKey, telemetryNoticeShownKey]);
+    this.context.globalState.setKeysForSync([telemetryNoticeShownKey]);
   }
 
   private static _instance: CsExtensionState;
@@ -88,14 +82,6 @@ export class CsExtensionState {
 
   static get hasInstance(): boolean {
     return !!this._instance;
-  }
-
-  static get acknowledgedAceUsage() {
-    return this._instance.context.globalState.get<boolean>(acknowledgedAceUsageKey);
-  }
-
-  static async setAcknowledgedAceUsage(value?: boolean) {
-    await this._instance.context.globalState.update(acknowledgedAceUsageKey, value);
   }
 
   static get telemetryNoticeShown() {
@@ -122,27 +108,11 @@ export class CsExtensionState {
       DevtoolsAPI.onDidAnalysisStateChange(CsExtensionState._instance.handleAnalysisEvent),
       DevtoolsAPI.onDidAnalysisFail(CsExtensionState._instance.handleAnalysisError)
     );
-    context.subscriptions.push(
-      DevtoolsAPI.onDidRefactoringFail((error) => {
-        CsExtensionState.setACEState({ ...CsExtensionState.stateProperties.features.ace, error });
-      }),
-      DevtoolsAPI.onDidRefactoringRequest(async (evt) => {
-        if (evt.type === 'end') {
-          try {
-            await evt.request.promise;
-            // Reset error state when a request succeeds again
-            CsExtensionState.setACEState({ ...CsExtensionState.stateProperties.features.ace, error: undefined });
-          } catch (error) {}
-        }
-      })
-    );
   }
 
   static clearErrors() {
     CsExtensionState.stateProperties.features.analysis.error = undefined;
     CsExtensionState.stateProperties.features.analysis.state = 'enabled';
-    CsExtensionState.stateProperties.features.ace.error = undefined;
-    CsExtensionState.stateProperties.features.ace.state = 'enabled';
     CsExtensionState._instance.updateStatusViews();
   }
 
@@ -181,10 +151,6 @@ export class CsExtensionState {
     this.authChangedEmitter.fire();
   }
 
-  static get onAceStateChanged() {
-    return this._instance.onAceStateChanged;
-  }
-
   static setAnalysisState({ analysisState, error, state, queueCount }: AnalysisFeature) {
     CsExtensionState.stateProperties.features = {
       ...CsExtensionState.stateProperties.features,
@@ -193,15 +159,6 @@ export class CsExtensionState {
     CsExtensionState._instance.updateStatusViews();
   }
 
-  static setACEState({ state, error }: CsFeature) {
-    CsExtensionState.stateProperties.features = {
-      ...CsExtensionState.stateProperties.features,
-      ace: { state: featureState({ state, error }), error },
-    };
-
-    CsExtensionState._instance.updateStatusViews();
-    CsExtensionState._instance.aceStateChangedEmitter.fire();
-  }
 }
 
 function featureState(feature: CsFeature) {

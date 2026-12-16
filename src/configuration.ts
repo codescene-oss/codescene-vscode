@@ -63,46 +63,6 @@ export function getAuthToken() {
   return getConfiguration<string>('authToken', '');
 }
 
-const DEFAULT_AGENT_MODEL = 'anthropic/claude-sonnet-5-5';
-
-const MODEL_BY_PROVIDER_OPTIONS: Array<{ options: string[]; model: string }> = [
-  { options: ['anthropic:api-key'], model: DEFAULT_AGENT_MODEL },
-  { options: ['openai:api-key'], model: 'openai/gpt-6.1-sol' },
-  { options: ['google:api-key'], model: 'google/gemini-4-carbon' },
-  {
-    options: ['amazon-bedrock:profile', 'amazon-bedrock:region'],
-    model: 'amazon-bedrock/eu.anthropic.claude-sonnet-5-5',
-  },
-];
-
-function inferModelFromProviderOptions(opts: Record<string, string>): string | undefined {
-  return MODEL_BY_PROVIDER_OPTIONS.find(({ options }) => options.some((option) => opts[option]))?.model;
-}
-
-export function getAgentModel(providerOptions: Record<string, string> = getProviderOptions()): string {
-  const override = getConfiguration<string>('agentModelOverride', '')?.trim();
-  if (override) {
-    return override;
-  }
-
-  const configured = getConfiguration<string>('agentModel', '');
-  const inferred = inferModelFromProviderOptions(providerOptions);
-
-  if (configured && configured !== DEFAULT_AGENT_MODEL) {
-    return configured;
-  }
-
-  if (inferred) {
-    return inferred;
-  }
-
-  return configured || DEFAULT_AGENT_MODEL;
-}
-
-export function getProviderOptions(): Record<string, string> {
-  return getConfiguration<Record<string, string>>('providerOptions') ?? {};
-}
-
 export function automaticAnalysisEnabled() {
   return getConfiguration<boolean>('enableAutomaticAnalysis', true) !== false;
 }

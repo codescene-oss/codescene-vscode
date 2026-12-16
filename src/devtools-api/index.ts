@@ -1,19 +1,11 @@
 import { Review } from './review-model';
-import { assertError, getWorkspaceCwd, networkErrors, rangeStr, reportError } from '../utils';
-import { AceRequestEvent, CodeHealthRulesResult } from './model';
-import { FnToRefactor, RefactorResponse } from './refactor-models';
+import { CodeHealthRulesResult } from './model';
+import { getWorkspaceCwd } from '../utils';
 import vscode, { ExtensionContext, TextDocument } from 'vscode';
-import { isAceAvailable, refactorToken, resolveAceToken } from '../auth/ace-credential';
-import { getAuthToken, automaticAnalysisEnabled } from '../configuration';
-import { CsExtensionState, CsFeature } from '../cs-extension-state';
+import { automaticAnalysisEnabled } from '../configuration';
 import { logOutputChannel } from '../log';
-import { RefactoringRequest } from '../refactoring/request';
-import { AgentRefactoringService, ProgressCallback } from '../refactoring/agent-service';
 import { Delta } from './delta-model';
-import { fnToRefactorForFinding } from '../refactoring/fn-to-refactor';
 import { TelemetryEvent, TelemetryResponse } from './telemetry-model';
-import { AbortError } from './abort-error';
-import { isFindingGoal } from '../refactoring/agent-types';
 import { acquireGitApi, fireFileDeletedFromGit, getRepoRootPath } from '../git-utils';
 import Reviewer, { ReviewOpts } from '../review/reviewer';
 import { CsIdeServerClient, ReviewQueue, ServerStartEvent, TelemetryErrorParams, WatchInventory } from './ide-server-client';
@@ -27,7 +19,6 @@ export class DevtoolsAPI {
   private static ideServer: CsIdeServerClient;
   private static pipeline: ReviewPipeline;
   private static queueSubscription?: vscode.Disposable;
-  private static lastNetworkError = false;
 
   static init(binaryPath: string, context: ExtensionContext, ideServer?: CsIdeServerClient) {
     DevtoolsAPI.pipeline?.dispose();
@@ -70,10 +61,6 @@ export class DevtoolsAPI {
     DevtoolsAPI.pipeline?.invalidate();
   }
 
-  static get networkError() {
-    return DevtoolsAPI.lastNetworkError;
-  }
-
   static async codeHealthRulesTemplate() {
     return (await DevtoolsAPI.ideServer.codeHealthRulesTemplate()).template;
   }
@@ -88,14 +75,6 @@ export class DevtoolsAPI {
       } as CodeHealthRulesResult;
     }
     return { rulesMsg: result } as CodeHealthRulesResult;
-  }
-
-  static reviewContent(repoRoot: string, relPath: string, content: string): Promise<Review> {
-    return DevtoolsAPI.ideServer.review({ path: relPath, 'file-content': content, 'repo-path': repoRoot });
-  }
-
-  static async scoreContent(repoRoot: string, relPath: string, content: string): Promise<number | undefined> {
-    return (await DevtoolsAPI.reviewContent(repoRoot, relPath, content)).score;
   }
 
   private static readonly analysisStateEmitter = new vscode.EventEmitter<AnalysisEvent>();
@@ -204,15 +183,8 @@ export class DevtoolsAPI {
       normalized['file-level-findings'] ??= [];
       normalized['function-level-findings'] ??= [];
     }
-    if (normalized && DevtoolsAPI.aceEnabled()) DevtoolsAPI.addRefactorableFunctions(document, normalized);
     Reviewer.instance.reviewCache.get(document, 'any')?.setDelta(normalized);
     DevtoolsAPI.deltaAnalysisEmitter.fire({ document, result: normalized, updateMonitor });
-  }
-
-  private static addRefactorableFunctions(document: TextDocument, delta: Delta): void {
-    delta['function-level-findings'].forEach((finding) => {
-      finding.refactorableFn = fnToRefactorForFinding(document, finding);
-    });
   }
 
   private static removeServerReview(document: TextDocument): void {
@@ -223,97 +195,9 @@ export class DevtoolsAPI {
 
   private static readonly deltaAnalysisEmitter = new vscode.EventEmitter<DeltaAnalysisEvent>();
   public static readonly onDidDeltaAnalysisComplete = DevtoolsAPI.deltaAnalysisEmitter.event;
-  private static readonly aceStateEmitter = new vscode.EventEmitter<CsFeature>();
-  public static readonly onDidChangeAceState = DevtoolsAPI.aceStateEmitter.event;
-  private static aceActive = false;
-
-  static enableAce() {
-    DevtoolsAPI.aceActive = true;
-    DevtoolsAPI.aceStateEmitter.fire({ state: 'enabled' });
-  }
-
-  static aceEnabled() {
-    return DevtoolsAPI.aceActive;
-  }
-
-  static disableAce() {
-    DevtoolsAPI.aceActive = false;
-    DevtoolsAPI.aceStateEmitter.fire({ state: 'disabled' });
-  }
-
-  private static readonly refactoringRequestEmitter = new vscode.EventEmitter<AceRequestEvent>();
-  public static readonly onDidRefactoringRequest = DevtoolsAPI.refactoringRequestEmitter.event;
-  private static readonly refactoringErrorEmitter = new vscode.EventEmitter<Error>();
-  public static readonly onDidRefactoringFail = DevtoolsAPI.refactoringErrorEmitter.event;
 
   static authToken() {
     return DevtoolsAPI.ideServer.authToken();
-  }
-
-  static async postRefactoring(request: RefactoringRequest, onProgress?: ProgressCallback): Promise<RefactorResponse> {
-    const { document, fnToRefactor, skipCache } = request;
-    this.getRefactoringAuthToken();
-    DevtoolsAPI.refactoringRequestEmitter.fire({ document, request, type: 'start' });
-    try {
-      this.logRefactorRequested(fnToRefactor, skipCache);
-      const response = await DevtoolsAPI.executeRefactor(request, onProgress);
-      this.logRefactorDone(fnToRefactor, skipCache, response);
-      DevtoolsAPI.handleBackOnline();
-      return response;
-    } catch (e) {
-      DevtoolsAPI.handleRefactorError(e);
-      throw e;
-    } finally {
-      DevtoolsAPI.refactoringRequestEmitter.fire({ document, request, type: 'end' });
-    }
-  }
-
-  private static getRefactoringAuthToken(): string | undefined {
-    return refactorToken(aceToken(), CsExtensionState.stateProperties.auth);
-  }
-
-  private static logRefactorRequested(fnToRefactor: FnToRefactor, skipCache: boolean): void {
-    logOutputChannel.info(`Refactor requested for ${logIdString(fnToRefactor)}${skipCache ? ' (retry)' : ''}, with refactoring targets: [${fnToRefactor['refactoring-targets'].map((target) => target.category).join(', ')}]`);
-  }
-
-  private static async executeRefactor(
-    request: RefactoringRequest,
-    onProgress?: ProgressCallback
-  ): Promise<RefactorResponse> {
-    const { document, fnToRefactor, signal, goal } = request;
-    if (goal && isFindingGoal(goal)) {
-      return AgentRefactoringService.runFindingFix(
-        document,
-        fnToRefactor,
-        goal,
-        (content) => DevtoolsAPI.reviewContent(goal.repoRoot, goal.path, content),
-        signal,
-        onProgress
-      );
-    }
-    if (goal) {
-      return AgentRefactoringService.runFixGoal(
-        document,
-        fnToRefactor,
-        goal,
-        (content) => DevtoolsAPI.scoreContent(goal.repoRoot, goal.path, content),
-        signal,
-        onProgress
-      );
-    }
-    return AgentRefactoringService.runRefactoring(document, fnToRefactor, signal, undefined, onProgress);
-  }
-
-  private static logRefactorDone(fnToRefactor: FnToRefactor, skipCache: boolean, response: RefactorResponse): void {
-    logOutputChannel.info(`Refactor request done ${logIdString(fnToRefactor, response['trace-id'])}${skipCache ? ' (retry)' : ''}`);
-  }
-
-  private static handleRefactorError(e: unknown): void {
-    if (DevtoolsAPI.shouldHandleOfflineBehavior(e)) DevtoolsAPI.handleOfflineBehavior();
-    else {
-      reportError({ context: 'Refactoring error', e, consoleOnly: true });
-      if (!(e instanceof AbortError)) DevtoolsAPI.refactoringErrorEmitter.fire(assertError(e));
-    }
   }
 
   static postTelemetry(event: TelemetryEvent): Promise<TelemetryResponse> {
@@ -329,31 +213,6 @@ export class DevtoolsAPI {
     return (await DevtoolsAPI.ideServer.deviceId())['device-id'];
   }
 
-  static isOfflineError(e: unknown): boolean {
-    return (e as Error | undefined)?.message === networkErrors.javaConnectException;
-  }
-
-  private static shouldHandleOfflineBehavior(e: unknown): boolean {
-    return DevtoolsAPI.isOfflineError(e);
-  }
-
-  private static handleOfflineBehavior() {
-    DevtoolsAPI.lastNetworkError = true;
-    if (CsExtensionState.stateProperties.features.ace.state !== 'offline') {
-      void vscode.window.showInformationMessage('CodeScene extension is running in offline mode. Some features may be unavailable.');
-    }
-    logOutputChannel.warn('CodeScene extension is running in offline mode. The requested action could not be completed. Please check your internet connection to restore full functionality.');
-    DevtoolsAPI.aceStateEmitter.fire({ state: 'offline' });
-  }
-
-  private static handleBackOnline() {
-    DevtoolsAPI.lastNetworkError = false;
-    if (CsExtensionState.stateProperties.features.ace.state === 'offline') {
-      DevtoolsAPI.aceStateEmitter.fire({ state: 'enabled' });
-      void vscode.window.showInformationMessage('CodeScene extension is back online.');
-    }
-  }
-
   static dispose() {
     DevtoolsAPI.pipeline?.dispose();
     DevtoolsAPI.queueSubscription?.dispose();
@@ -362,26 +221,7 @@ export class DevtoolsAPI {
     try { DevtoolsAPI.analysisErrorEmitter.dispose(); } catch {}
     try { DevtoolsAPI.reviewEmitter.dispose(); } catch {}
     try { DevtoolsAPI.deltaAnalysisEmitter.dispose(); } catch {}
-    try { DevtoolsAPI.aceStateEmitter.dispose(); } catch {}
-    try { DevtoolsAPI.refactoringRequestEmitter.dispose(); } catch {}
-    try { DevtoolsAPI.refactoringErrorEmitter.dispose(); } catch {}
   }
-}
-
-export function aceToken(): string | undefined {
-  return resolveAceToken(getAuthToken(), CsExtensionState.stateProperties.legacySession?.accessToken);
-}
-
-export function aceAvailable(): boolean {
-  return isAceAvailable(aceToken(), CsExtensionState.stateProperties.auth);
-}
-
-export function aceUsable(): boolean {
-  return DevtoolsAPI.aceEnabled() && aceAvailable();
-}
-
-export function logIdString(fnToRefactor: FnToRefactor, traceId?: string) {
-  return `[traceId ${traceId ?? 'n/a'}] "${fnToRefactor.name}" ${rangeStr(fnToRefactor.vscodeRange)}`;
 }
 
 export type AnalysisEvent = {

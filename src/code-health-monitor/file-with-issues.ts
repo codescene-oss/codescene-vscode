@@ -23,7 +23,7 @@ export class FileWithIssues {
     this.deltaForFile = deltaForFile;
     this.document = document;
     this.functionLevelIssues = deltaForFile['function-level-findings'].map((finding) => {
-      const functionInfo = new DeltaFunctionInfo(this, finding.function, finding.refactorableFn);
+      const functionInfo = new DeltaFunctionInfo(this, finding.function);
       finding['change-details'].forEach((changeDetail) =>
         functionInfo.children.push(new DeltaIssue(functionInfo, changeDetail))
       );

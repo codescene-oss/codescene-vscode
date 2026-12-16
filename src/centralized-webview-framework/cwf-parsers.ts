@@ -1,37 +1,18 @@
 import { Position } from 'vscode';
 import { FileWithIssues } from '../code-health-monitor/file-with-issues';
 import { Delta, FunctionFinding } from '../devtools-api/delta-model';
-import { FnToRefactor } from '../devtools-api/refactor-models';
 import { FileDeltaData, FileMetaType } from './types';
-import type { DeltaForFile, FunctionFinding as CwfFunctionFinding, FunctionToRefactor } from './types/delta';
+import type { DeltaForFile, FunctionFinding as CwfFunctionFinding } from './types/delta';
 
 /* eslint-disable @typescript-eslint/naming-convention */
 
 /**
- * The webview type requires `function-type`, which the daemon leaves optional. The webview never reads it
- * (the refactoring itself runs from the extension's own FnToRefactor), so an absent one is sent as empty.
- */
-function toCwfFunctionToRefactor(fn: FnToRefactor): FunctionToRefactor {
-  return {
-    name: fn.name,
-    body: fn.body,
-    'function-type': fn['function-type'] ?? '',
-    'file-type': fn['file-type'],
-    range: fn.range,
-    'refactoring-targets': fn['refactoring-targets'],
-  };
-}
-
-/**
  * The webview schemas are closed, so a finding carries exactly the fields the webview declares.
- * The extension keeps the refactorable function as `refactorableFn` (with internal fields such as `vscodeRange`);
- * the webview calls it `refactorable-fn`.
  */
 function toCwfFunctionFinding(finding: FunctionFinding): CwfFunctionFinding {
   return {
     function: finding.function,
     'change-details': finding['change-details'],
-    ...(finding.refactorableFn && { 'refactorable-fn': toCwfFunctionToRefactor(finding.refactorableFn) }),
   };
 }
 
@@ -89,7 +70,7 @@ export function getFileAndFunctionFromState(
           fnName: locatedFn?.fnName,
         }
       : undefined,
-    fnToRefactor: locatedFn?.fnToRefactor,
+    reviewRange: locatedFn?.reviewRange,
   };
 }
 

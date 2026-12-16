@@ -4,8 +4,6 @@ import { onDidChangeConfiguration, reviewCodeLensesEnabled } from '../configurat
 import { DevtoolsAPI } from '../devtools-api';
 import { Delta } from '../devtools-api/delta-model';
 import { Review } from '../devtools-api/review-model';
-import { findFnToRefactor } from '../refactoring/utils';
-import { FnToRefactor } from '../devtools-api/refactor-models';
 import { CsDiagnostic } from '../diagnostics/cs-diagnostic';
 import { toDocsParamsRanged } from '../documentation/commands';
 import { isDefined } from '../utils';
@@ -41,7 +39,6 @@ implements vscode.CodeLensProvider<vscode.CodeLens | CsCodeLens>, vscode.Disposa
       category: string;
       document: vscode.TextDocument;
       position: vscode.Position;
-      fnToRefactor: FnToRefactor | undefined; // can be null
       commandId: string;
     }
   >();
@@ -143,8 +140,6 @@ implements vscode.CodeLensProvider<vscode.CodeLens | CsCodeLens>, vscode.Disposa
   private async openInteractiveDocsCommand(codeLens: CsCodeLens, document: vscode.TextDocument) {
     const { codeSmell, range, cacheKey } = codeLens;
 
-    const fnToRefactor = await findFnToRefactor(document, codeSmell);
-
     let cached = this.commandCache.get(cacheKey);
 
     if (!cached) {
@@ -154,7 +149,6 @@ implements vscode.CodeLensProvider<vscode.CodeLens | CsCodeLens>, vscode.Disposa
       const command = vscode.commands.registerCommand(commandId, async () => {
         const currentCached = this.commandCache.get(cacheKey);
         if (currentCached) {
-          // Get review result to extract function range info when fnToRefactor is not available
           const cacheItem = Reviewer.instance.reviewCache.get(currentCached.document, "any");
           let reviewResult: Review | undefined = undefined;
           if (cacheItem) {
@@ -166,7 +160,7 @@ implements vscode.CodeLensProvider<vscode.CodeLens | CsCodeLens>, vscode.Disposa
             currentCached.category,
             currentCached.document,
             codeSmell,
-            { fnToRefactor: currentCached.fnToRefactor, reviewResult }
+            { reviewResult }
           );
           void vscode.commands.executeCommand('codescene.openInteractiveDocsPanel', params, 'codelens (review)');
         }
@@ -178,7 +172,6 @@ implements vscode.CodeLensProvider<vscode.CodeLens | CsCodeLens>, vscode.Disposa
         category: codeSmell.category,
         document,
         position: range.start,
-        fnToRefactor,
         commandId,
       };
       this.commandCache.set(cacheKey, cached);
@@ -187,7 +180,6 @@ implements vscode.CodeLensProvider<vscode.CodeLens | CsCodeLens>, vscode.Disposa
       cached.category = codeSmell.category;
       cached.document = document;
       cached.position = range.start;
-      cached.fnToRefactor = fnToRefactor;
     }
 
     const title = `$(warning) ${codeSmell.category}`;

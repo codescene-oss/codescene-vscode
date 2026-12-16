@@ -1,7 +1,6 @@
 import * as vscode from 'vscode';
 import { DeltaFunctionInfo } from '../code-health-monitor/delta-function-info';
 import { DeltaIssue } from '../code-health-monitor/delta-issue';
-import { FnToRefactor } from '../devtools-api/refactor-models';
 import Telemetry from '../telemetry';
 import { CodeSceneCWFDocsTabPanel } from '../codescene-tab/webview/documentation/cwf-webview-docs-panel';
 import { CodeSmell, Range, Review } from '../devtools-api/review-model';
@@ -138,7 +137,6 @@ export interface FunctionRange {
 export interface InteractiveDocsParams {
   issueInfo: IssueInfo;
   document?: vscode.TextDocument;
-  fnToRefactor?: FnToRefactor;
   codeSmell?: CodeSmell;
   functionRange?: FunctionRange;
 }
@@ -155,13 +153,13 @@ export function isInteractiveDocsParams(obj: unknown): obj is InteractiveDocsPar
 export function issueToDocsParams(issue: DeltaIssue, fnInfo?: DeltaFunctionInfo) {
   const params = toDocsParams(issue.changeDetail.category, issue.parentDocument, issue.position);
   params.issueInfo.fnName = fnInfo?.fnName;
-  params.fnToRefactor = fnInfo?.fnToRefactor;
+  if (fnInfo?.reviewRange) params.functionRange = { function: fnInfo.fnName, range: fnInfo.reviewRange };
   return params;
 }
 
 export interface ToDocsParamsRangedOptions {
-  fnToRefactor?: FnToRefactor;
   reviewResult?: Review;
+  functionRange?: FunctionRange;
 }
 
 export function toDocsParamsRanged(
@@ -170,11 +168,10 @@ export function toDocsParamsRanged(
   codeSmell: CodeSmell,
   options?: ToDocsParamsRangedOptions
 ): InteractiveDocsParams {
-  const { fnToRefactor, reviewResult } = options || {};
-  let functionRange: FunctionRange | undefined;
-  
-  // If we don't have fnToRefactor but have a review result, try to find the function range from function-level-code-smells
-  if (!fnToRefactor && reviewResult) {
+  const { reviewResult } = options || {};
+  let functionRange = options?.functionRange;
+
+  if (!functionRange && reviewResult) {
     const functionInfo = findFunctionForCodeSmell(reviewResult, codeSmell);
     if (functionInfo) {
       functionRange = {
@@ -192,10 +189,9 @@ export function toDocsParamsRanged(
         codeSmell['highlight-range']['start-column'] - 1
       ),
       range: getVsCodeRangeByCodeSmell(codeSmell),
-      fnName: fnToRefactor?.name ?? functionRange?.function ?? '',
+      fnName: functionRange?.function ?? '',
     },
     document,
-    fnToRefactor,
     codeSmell,
     functionRange,
   };
@@ -211,8 +207,7 @@ export function getVsCodeRangeByCodeSmell(codeSmell: CodeSmell) {
 export function toDocsParams(
   category: string,
   document: vscode.TextDocument,
-  position?: vscode.Position,
-  fnToRefactor?: FnToRefactor
+  position?: vscode.Position
 ): InteractiveDocsParams {
-  return { issueInfo: { category, position, fnName: fnToRefactor?.name }, document, fnToRefactor };
+  return { issueInfo: { category, position }, document };
 }

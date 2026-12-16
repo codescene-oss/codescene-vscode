@@ -22,7 +22,6 @@ import { setCwfAuth, withCwfAuth } from '../../auth/cwf-auth';
 import { BackgroundServiceView } from '../../code-health-monitor/background-view';
 import { handleCWFMessage, registerObjectivesMessages } from '../../code-health-monitor/home/cwf-message-handlers';
 import { HomeView } from '../../code-health-monitor/home/home-view';
-import { getHomeData } from '../../code-health-monitor/home/home-props-utils';
 import { setCwfObjectives } from '../../objectives/cwf-objectives';
 import { updateRendererMessage } from '../../centralized-webview-framework/cwf-html-utils';
 import type { HomeContextViewProps } from '../../centralized-webview-framework/types';
@@ -32,9 +31,7 @@ import type { MessageToIDEType } from '../../centralized-webview-framework/types
 import { CodeSceneCWFDocsTabPanel } from '../../codescene-tab/webview/documentation/cwf-webview-docs-panel';
 import { getDocsData } from '../../codescene-tab/webview/documentation/docs-data-mapper';
 import { CsExtensionState } from '../../cs-extension-state';
-import { DevtoolsAPI } from '../../devtools-api';
 import { Delta } from '../../devtools-api/delta-model';
-import { FnToRefactor } from '../../devtools-api/refactor-models';
 import { Review } from '../../devtools-api/review-model';
 import { InteractiveDocsParams, toDocsParamsRanged } from '../../documentation/commands';
 import { initExtensionId } from '../../extension-id';
@@ -55,10 +52,6 @@ import {
 
 const REPO = '/fake/repo';
 const FILE = `${REPO}/src/fake.js`;
-const FAKE_FUNCTION_LINES = ['// fake.js', '', 'function fakeFunction() {', '  if (a) {', '    return 1;', '  }', '  return 2;', '  // end', '}', ''];
-const fakeSource = () => new TestTextDocument(FILE, FAKE_FUNCTION_LINES.join('\n'), 'javascript');
-const addRefactorableFunctions = (document: vscode.TextDocument, delta: Delta) =>
-  (DevtoolsAPI as unknown as { addRefactorableFunctions: (d: vscode.TextDocument, r: Delta) => void }).addRefactorableFunctions(document, delta);
 
 type Json = Record<string, any>;
 
@@ -173,22 +166,9 @@ schemaSuite('Contract webview payloads Test Suite', () => {
   });
 
   teardown(() => {
-    DevtoolsAPI.disableAce();
     setCwfAuth(undefined);
     resetWebviewPanelMocks();
   });
-
-  /** ACE as it is when the user is signed in and ACE is switched on: the credential comes with the sign-in. */
-  function enableAce(): void {
-    CsExtensionState.setACEState({ state: 'enabled' });
-    CsExtensionState.setAuth({ active: true, status: fixture('auth-status', 'signed-in', 'entity') });
-    DevtoolsAPI.enableAce();
-  }
-
-  function deltaWithRefactorableFunctions(delta: Delta): Delta {
-    addRefactorableFunctions(fakeSource(), delta);
-    return delta;
-  }
 
   // ---- Home view props ----
 
@@ -226,40 +206,6 @@ schemaSuite('Contract webview payloads Test Suite', () => {
 
     }
 
-    // Only a finding with a function range can be matched with a refactorable function (see fnToRefactorForFinding), so the minimal fixture has none.
-    test('the full delta fixture with a refactorable function validates and is closed', async () => {
-      addDelta(deltaWithRefactorableFunctions(fixture('delta', 'full', 'entity')));
-      const payload = homePayload();
-      const finding = firstDelta(payload)['function-level-findings'][0];
-      assert.deepStrictEqual(Object.keys(finding).sort(), ['change-details', 'function', 'refactorable-fn']);
-      assertPayloadClosed(payload, (copy) => firstDelta(copy)['function-level-findings'][0]['refactorable-fn']);
-    });
-
-    test('the minimal delta fixture has no refactorable function to hand over', async () => {
-      addDelta(deltaWithRefactorableFunctions(fixture('delta', 'minimal', 'entity')));
-      const finding = firstDelta(homePayload())['function-level-findings'][0];
-      assert.deepStrictEqual(Object.keys(finding).sort(), ['change-details', 'function']);
-    });
-
-    test('the refactorable function keeps what the webview declares and drops what the extension adds', async () => {
-      addDelta(deltaWithRefactorableFunctions(fixture('delta', 'full', 'entity')));
-      const { 'refactorable-fn': fn } = firstDelta(homePayload())['function-level-findings'][0];
-      assert.deepStrictEqual(fn, {
-        name: 'fakeFunction',
-        body: FAKE_FUNCTION_LINES.slice(2, 9).join('\n'),
-        'file-type': 'js',
-        'function-type': '',
-        range: { 'start-line': 3, 'start-column': 1, 'end-line': 9, 'end-column': 2 },
-        'refactoring-targets': [{ category: 'Complex Method', line: 3 }],
-      });
-    });
-
-    test('a finding without a refactorable function has none in the payload', () => {
-      addDelta(fixture('delta', 'full', 'entity'));
-      const finding = firstDelta(homePayload())['function-level-findings'][0];
-      assert.ok(!('refactorable-fn' in finding) && !('refactorableFn' in finding), JSON.stringify(finding));
-    });
-
     for (const variant of fixtureVariants('delta-review-notification').filter((name) => name !== 'null-result')) {
       test(`the ${variant} deltaReview result validates without its blob SHAs`, () => {
         addDelta(fixture('delta-review-notification', variant, 'entity').result);
@@ -283,9 +229,7 @@ schemaSuite('Contract webview payloads Test Suite', () => {
       assertPayloadClosed(homePayload(), (copy) => copy.data);
     });
 
-    test('a running and queued analysis with the ACE feature on validates', () => {
-      enableAce();
-      assert.strictEqual(homePayload().data.autoRefactor.visible, true);
+    test('a running and queued analysis validates', () => {
       addDelta(fixture('delta', 'full', 'entity'));
       homeView['applyAnalysisEvent']({
         state: 'running',
@@ -301,27 +245,18 @@ schemaSuite('Contract webview payloads Test Suite', () => {
         ['running', 'queued']
       );
       assertPayloadClosed(payload, (copy) => copy.data.jobs[0]);
-      assertPayloadClosed(payload, (copy) => copy.data.autoRefactor);
-    });
-
-    test('a fixGoal job validates and is closed', () => {
-      const payload = getHomeData({
-        ...homePayload().data,
-        jobs: [{ type: 'fixGoal', goalId: 3, state: 'running', file: { fileName: FILE } }],
-      });
-      assertPayloadClosed(payload, (copy) => copy.data.jobs[0]);
+      assert.ok(!('autoRefactor' in payload.data), JSON.stringify(payload.data));
     });
 
     test('the signed-in auth payload rides along and validates', () => {
       setCwfAuth(toAuthPayload(signedInSnapshot()));
       addDelta(fixture('delta', 'full', 'entity'));
       const message = updateRendererMessage(homePayload());
-      assert.deepStrictEqual((message.payload as any).featureFlags, ['ide-auth']);
+      assert.deepStrictEqual((message.payload as any).featureFlags, ['ide-auth', 'ai-prompt']);
       assertPayloadClosed(message.payload, (copy) => copy.auth.status);
     });
 
     test('the objectives payload with the goal fix flag validates and is closed', () => {
-      enableAce();
       setCwfObjectives(fixture('objectives-snapshot', 'full', 'entity'));
       const message = updateRendererMessage(homePayload());
       assert.ok((message.payload as any).featureFlags.includes('ide-goal-fix'));
@@ -350,18 +285,13 @@ schemaSuite('Contract webview payloads Test Suite', () => {
     const fileData = (copy: any) => copy.data.fileData;
 
     for (const variant of fixtureVariants('review')) {
-      test(`the ${variant} review fixture, function-level smell, refactorable, validates and is closed`, async () => {
-        enableAce();
+      test(`the ${variant} review fixture, function-level smell, validates and is closed`, async () => {
         const payload = await getDocsData(docsParams(variant, 'function', newDocument()));
         assert.strictEqual(payload.data.fileData?.fn?.name, 'fakeFunction');
         assertPayloadClosed(payload, fileData);
         assertPayloadClosed(payload, (copy) => copy.data.fileData.fn.range);
         assertPayloadClosed(updateRendererMessage(payload).payload, (copy) => copy.data);
-        assert.deepStrictEqual(
-          { visible: payload.data.autoRefactor?.visible, disabled: payload.data.autoRefactor?.disabled },
-          { visible: true, disabled: false }
-        );
-        assertPayloadClosed(payload, (copy) => copy.data.autoRefactor);
+        assert.ok(!('autoRefactor' in payload.data), JSON.stringify(payload.data));
       });
 
       test(`the ${variant} review fixture, file-level smell, validates and is closed`, async () => {
@@ -445,7 +375,8 @@ schemaSuite('Contract webview payloads Test Suite', () => {
 
           // The auth view, and the home view (whose props the auth payload rides along with)
           const authView = updateRendererMessage(authViewProps()).payload as any;
-          assert.deepStrictEqual(authView.featureFlags, ['ide-auth']);
+          const signedIn = snapshot.status?.state === 'signed-in';
+          assert.deepStrictEqual(authView.featureFlags, signedIn ? ['ide-auth', 'ai-prompt'] : ['ide-auth']);
           assertPayloadClosed(authView, (copy) => copy.auth.status.server);
           assertPayloadClosed(authView, (copy) => copy.auth);
           assertPayloadClosed(authView, (copy) => copy.authFlow);
@@ -526,7 +457,6 @@ schemaSuite('Contract webview messages Test Suite', () => {
     homeView = new HomeView(mockContext, { updateBadge: () => {}, dispose: () => {} } as unknown as BackgroundServiceView);
     document = new TestTextDocument(FILE, '', 'javascript');
     const delta: Delta = fixture('delta', 'full', 'entity');
-    addRefactorableFunctions(fakeSource(), delta);
     homeView['updateFileDeltaData']({ document, result: delta, updateMonitor: true });
   });
 
@@ -615,14 +545,13 @@ schemaSuite('Contract webview messages Test Suite', () => {
     };
     const disposable = registerObjectivesMessages({
       startWorkSession: record('startWorkSession'),
-      fixGoal: record('fixGoal'),
     });
 
     try {
       for (const sample of objectivesMessageSamples) {
         await handleCWFMessage(homeView, sample);
       }
-      assert.deepStrictEqual(calls, [['startWorkSession', 2], ['fixGoal', 2, 'src/orders.js']]);
+      assert.deepStrictEqual(calls, [['startWorkSession', 2]]);
       for (const sample of objectivesMessageSamples) {
         assertValidAndClosed(sample, validateWebviewMessage, messagePayload);
       }
@@ -675,17 +604,8 @@ schemaSuite('Contract webview messages Test Suite', () => {
         // The category is now the display name, not the docs key
         assert.strictEqual(params.issueInfo.category, 'Complex Method', label);
         assert.strictEqual(params.document, document, label);
-        assert.strictEqual(params.fnToRefactor?.name, 'fakeFunction', label);
+        assert.strictEqual(params.functionRange?.function, 'fakeFunction', label);
         assert.deepStrictEqual(params.issueInfo.position, new vscode.Position(2, 0), label);
-        break;
-      }
-      case 'request-and-present-refactoring': {
-        assert.deepStrictEqual(
-          commands.map((c) => c.command),
-          ['codescene.requestAndPresentRefactoring'],
-          label
-        );
-        assert.strictEqual((commands[0].args[2] as FnToRefactor).name, 'fakeFunction', label);
         break;
       }
       case 'stop-analysis':

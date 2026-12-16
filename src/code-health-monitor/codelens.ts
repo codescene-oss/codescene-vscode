@@ -1,6 +1,5 @@
 import vscode, { Uri } from 'vscode';
 import { onDidChangeConfiguration, reviewCodeLensesEnabled } from '../configuration';
-import { aceUsable } from '../devtools-api';
 import { issueToDocsParams } from '../documentation/commands';
 import { reviewDocumentSelector } from '../language-support';
 import { DeltaFunctionInfo } from './delta-function-info';
@@ -16,10 +15,6 @@ export function register(context: vscode.ExtensionContext) {
       codeLensProvider.dismiss(documentUri);
     })
   );
-}
-
-function canOfferRefactoring(functionInfo: DeltaFunctionInfo): boolean {
-  return aceUsable() && functionInfo.isRefactoringSupported;
 }
 
 export class CodeHealthMonitorCodeLens implements vscode.CodeLensProvider<vscode.CodeLens> {
@@ -55,23 +50,8 @@ export class CodeHealthMonitorCodeLens implements vscode.CodeLensProvider<vscode
       }),
     ];
 
-    const codeLenses = [];
-    const functionStartLine = functionInfo.range.start.with({ character: 0 });
+    const codeLenses: vscode.CodeLens[] = [];
 
-    const requestAceLens = new vscode.CodeLens(new vscode.Range(functionStartLine, functionStartLine), {
-      title: '$(sparkle) CodeScene Agent',
-      command: 'codescene.requestAndPresentRefactoring',
-      arguments: [functionInfo.parent.document, 'codelens (code-health-monitor)', functionInfo.fnToRefactor],
-    });
-    const dismissAceLens = new vscode.CodeLens(new vscode.Range(functionStartLine, functionStartLine), {
-      title: '$(circle-slash) Dismiss',
-      command: 'codescene.monitorCodeLens.dismiss',
-      arguments: [functionInfo.parent.document.uri],
-    });
-
-    if (canOfferRefactoring(functionInfo)) {
-      codeLenses.push(requestAceLens, dismissAceLens);
-    }
     let order = 1;
     if (!reviewCodeLensesEnabled()) {
       functionInfo.children.forEach((issue) => {
@@ -85,13 +65,6 @@ export class CodeHealthMonitorCodeLens implements vscode.CodeLensProvider<vscode
         );
       });
     }
-    // Put this lens last on the line
-    order++;
-    dismissAceLens.range = new vscode.Range(
-      functionStartLine.with({ character: order }),
-      functionStartLine.with({ character: order })
-    );
-
     this.codeLensesMap.set(documentUri, codeLenses);
     this.update();
   }

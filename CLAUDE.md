@@ -24,9 +24,7 @@ If you find an issue at any stage, you must fix it immediately, regardless of wh
 
 This project is a VS Code extension. You might need to study the VS Code accordingly. It might be cloned at `../vscode`.
 This project uses CWF for rendering views, and can typically be found at `../cs-webview`.
-This project uses cs-agent for performing refactorings, and can typically be found at `../cs-agent`.
 This project uses the CodeScene CLI for performing various code analysis tasks, and can typically be found at `../codescene/cli`.
-This project used in the past ACE where cs-agent is now used, and can typically be found at `../automated-refactoring`.
 
 When querying external projects, please use subagents.
 

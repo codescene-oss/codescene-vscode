@@ -31,6 +31,10 @@ export function cwfAuthSurface(): AuthSurface {
   return currentPayload ? currentSurface : 'monitor';
 }
 
+export function cwfSignedIn(): boolean | undefined {
+  return currentPayload ? currentPayload.status.state === 'signed-in' : undefined;
+}
+
 export function cwfAuthActive(): boolean {
   return currentPayload !== undefined;
 }
