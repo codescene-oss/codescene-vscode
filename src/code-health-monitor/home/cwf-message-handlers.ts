@@ -86,12 +86,7 @@ function handleOpenDocs(homeView: HomeView, payload: OpenDocsMessage['payload'])
  */
 export function handleOpenSettings() {
   Telemetry.logUsage('code-health-monitor-open-settings');
-  vscode.commands.executeCommand('workbench.action.openWorkspaceSettings', getExtensionSettingsFilter()).then(
-    () => {},
-    (err) => {
-      void vscode.commands.executeCommand('workbench.action.openSettings', getExtensionSettingsFilter());
-    }
-  );
+  void vscode.commands.executeCommand('workbench.action.openSettings', getExtensionSettingsFilter());
 }
 
 /**

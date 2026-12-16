@@ -44,9 +44,6 @@ suite('CodeSceneCWFDocsTabPanel Test Suite', () => {
     executedCommands.length = 0;
     vscode.commands.executeCommand = ((command: string, ...args: unknown[]) => {
       executedCommands.push({ command, args });
-      if (command === 'workbench.action.openWorkspaceSettings') {
-        return Promise.reject(new Error('No workspace settings'));
-      }
       return Promise.resolve(undefined);
     }) as typeof vscode.commands.executeCommand;
 
@@ -70,23 +67,16 @@ suite('CodeSceneCWFDocsTabPanel Test Suite', () => {
     panel.state = createDocsParams();
   }
 
-  test('open-settings uses workspace settings when available', async () => {
-    vscode.commands.executeCommand = ((command: string, ...args: unknown[]) => {
-      executedCommands.push({ command, args });
-      return Promise.resolve(undefined);
-    }) as typeof vscode.commands.executeCommand;
-
+  test('open-settings opens the user settings filtered to the extension', async () => {
     primeDocsPanel();
     const handler = getWebviewMessageHandler();
     assert.ok(handler, 'Expected webview message handler');
 
     await handler!({ messageType: 'open-settings' });
 
-    assert.ok(
-      executedCommands.some((c) => c.command === 'workbench.action.openWorkspaceSettings'),
-      'Expected workspace settings command'
-    );
-    assert.strictEqual(executedCommands[0].args[0], '@ext:CodeScene.codescene-vscode');
+    assert.deepStrictEqual(executedCommands, [
+      { command: 'workbench.action.openSettings', args: ['@ext:CodeScene.codescene-vscode'] },
+    ]);
   });
 
   test('prompt messages go to the AI prompt handler', async () => {
@@ -103,22 +93,5 @@ suite('CodeSceneCWFDocsTabPanel Test Suite', () => {
     await handler!({ messageType: 'open-settings' });
 
     assert.deepStrictEqual(logged.map((e) => e.name), ['code-health-monitor-open-settings']);
-  });
-
-  test('open-settings falls back to user settings when workspace settings fail', async () => {
-    primeDocsPanel();
-    const handler = getWebviewMessageHandler();
-    assert.ok(handler, 'Expected webview message handler');
-
-    await handler!({ messageType: 'open-settings' });
-
-    assert.ok(
-      executedCommands.some((c) => c.command === 'workbench.action.openWorkspaceSettings'),
-      'Expected workspace settings attempt'
-    );
-    assert.ok(
-      executedCommands.some((c) => c.command === 'workbench.action.openSettings'),
-      'Expected fallback to user settings'
-    );
   });
 });
