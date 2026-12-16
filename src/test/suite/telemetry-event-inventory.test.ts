@@ -42,39 +42,6 @@ function extractAuthOutcomeEvents(content: string, events: Set<string>): void {
   }
 }
 
-function extractAiStageEvents(content: string, file: string, events: Set<string>): void {
-  const aiStageRegex = /logAiStage\(\s*[\w.]+,\s*([^,)]+)/g;
-  let match: RegExpExecArray | null;
-  while ((match = aiStageRegex.exec(content)) !== null) {
-    const arg = match[1];
-    const stageRegex = /'([a-z-]+)'/g;
-    let stageMatch: RegExpExecArray | null;
-    while ((stageMatch = stageRegex.exec(arg)) !== null) {
-      const stage = stageMatch[1];
-      const isGoalFix = file.endsWith(path.normalize('refactoring/goal-fix.ts'));
-      if (isGoalFix) {
-        events.add(`ai-fix-task-${stage}`);
-      } else {
-        events.add(`ai-refactor-${stage}`);
-        events.add(`ai-fix-task-${stage}`);
-      }
-    }
-  }
-}
-
-function extractPanelStageEvents(content: string, events: Set<string>): void {
-  const panelStageRegex = /logPanelStage\(\s*[\w.]+,\s*([^,)]+)/g;
-  let match: RegExpExecArray | null;
-  while ((match = panelStageRegex.exec(content)) !== null) {
-    const arg = match[1];
-    const stageRegex = /'([a-z-]+)'/g;
-    let stageMatch: RegExpExecArray | null;
-    while ((stageMatch = stageRegex.exec(arg)) !== null) {
-      events.add(`ai-refactor-${stageMatch[1]}`);
-    }
-  }
-}
-
 function extractSessionStarted(content: string, events: Set<string>): void {
   const match = /const SESSION_STARTED = '([^']+)'/.exec(content);
   if (match) events.add(match[1]);
@@ -100,7 +67,7 @@ function extractEventNames(): { events: string[]; violations: string[] } {
     path.join(srcDir, 'telemetry.ts'),
     path.join(srcDir, 'auth', 'auth-feature.ts'),
     path.join(srcDir, 'auth', 'auth-service.ts'),
-    path.join(srcDir, 'refactoring', 'ai-telemetry.ts'),
+    path.join(srcDir, 'ai-prompt', 'index.ts'),
   ].map((p) => path.normalize(p));
 
   for (const file of files) {
@@ -114,8 +81,6 @@ function extractEventNames(): { events: string[]; violations: string[] } {
       extractAuthOutcomeEvents(content, events);
     }
 
-    extractAiStageEvents(content, file, events);
-    extractPanelStageEvents(content, events);
     checkNonLiteralLogUsage(content, file, relativePath, allowedNonLiteralFiles, violations);
   }
 
@@ -145,11 +110,17 @@ const RENAMED: Array<[string, string]> = [
   ['vscode/code-health-rules/check', 'code-health-rules-check'],
   ['vscode/docs/open-interactive-panel', 'docs-open-interactive-panel'],
   ['vscode/docs/open-code-health', 'docs-open-code-health'],
-  ...AI_REFACTOR_STAGES.map((s): [string, string] => [`vscode/ai/refactor/${s}`, `ai-refactor-${s}`]),
-  ...AI_FIX_TASK_STAGES.map((s): [string, string] => [`vscode/ai/fix-task/${s}`, `ai-fix-task-${s}`]),
 ];
 
-const EXPECTED = RENAMED.map(([, name]) => name).sort();
+/** Catalog events of the removed Refactoring Agent, which VS Code no longer sends. */
+const RETIRED = [
+  ...AI_REFACTOR_STAGES.map((s) => `ai-refactor-${s}`),
+  ...AI_FIX_TASK_STAGES.map((s) => `ai-fix-task-${s}`),
+];
+
+const AI_PROMPT_EVENTS = ['ai-prompt-sent-to-chat', 'ai-prompt-copied', 'ai-prompt-failed'];
+
+const EXPECTED = [...RENAMED.map(([, name]) => name), ...AI_PROMPT_EVENTS].sort();
 
 /** cs-ide's stored name of a catalog name (codescene.devtools.ide.telemetry-names/wire-name). */
 function storedName(eventName: string): string {
@@ -169,9 +140,9 @@ suite('Telemetry event inventory', () => {
     assert.deepStrictEqual(events, EXPECTED);
   });
 
-  test('every event sent is a catalog key, and every catalog event is sent', () => {
+  test('every event sent is a catalog key, and every catalog event is sent or retired', () => {
     const catalog = Object.keys(schemaDefinitions('telemetry-events.json')).sort();
-    assert.deepStrictEqual(EXPECTED, catalog);
+    assert.deepStrictEqual([...EXPECTED, ...RETIRED].sort(), catalog);
   });
 
   test('every event name is in the catalog key format', () => {

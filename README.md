@@ -29,6 +29,7 @@ The **Code Health Monitor** flags for drops in code health in real time and offe
 | **Code Health Monitor*** | The Code Health Monitor continuously tracks changes in your code, highlighting any improvements or degradations you introduce. Each file displays both its previous and current Code Health score, along with a clear delta value showing the overall change. You can easily see the impact of your modifications at the file or function level, including the status of any associated Code Smells—whether you’ve introduced new ones or resolved existing issues. With this level of visibility, there’s no longer any excuse for allowing Code Health to decline in your codebase. | <img style="margin: 10px 10px 10px 10px;" src="screenshots/monitor.png" alt="Monitor" width="2000px"/> |
 | **Inline Code Smell detection** | Code smells often lead to issues such as increased technical debt, more bugs, and reduced overall quality of the software. You can find detailed information for each code smell by either clicking the corresponding inline action notation in the editor, by examining the diagnostics (squigglies or in the Problems view), or by using the Quick Fix action menu (light bulb).| <img style="margin: 10px 10px 10px 10px;" src="screenshots/codesmells.png" alt="Code Smells" width="2000px"/> |
 | **Refactoring Guidance** | Our mission is to educate and raise awareness about Code Health and its impact on your efficiency as a developer. The CodeScene extension equips you with rich insights into Code Smells and provides clear, actionable guidance on how to address issues that may exist in your codebase. We include relevant examples that illustrate the essence of Code Smells, along with common patterns and practical solutions to help you write cleaner, more maintainable code. | <img style="margin: 10px 10px 10px 10px;" src="screenshots/documentation.png" alt="Code Smell Documentation" width="2000px"/> |
+| **Fix with your AI assistant** | Hand a code smell or a Goal to your own AI assistant. **Send to chat** opens your IDE's AI chat with a prompt that names the file, the function, the code smells and CodeScene's guidance for them. **Copy prompt to clipboard** copies the same prompt for any other assistant. See [Fixing issues with your AI assistant](#fixing-issues-with-your-ai-assistant). | <img style="margin: 10px 10px 10px 10px;" src="screenshots/ai-prompt.png" alt="Send to chat" width="2000px"/> |
 | **Problems View** | When a file is opened in the editor, it is instantly scanned for existing Code Health issues. All discovered issues are then listed in the IDE Problems View. This way you instantly get an overview of all opportunities a file has for improvements. | <img style="margin: 10px 10px 10px 10px;" src="screenshots/problems.png" alt="Problem View" width="2000px"/> |
 | **Custom Code Health rules** | To customize the code analysis you can either use local [Code Comment Directives](https://codescene.io/docs/guides/technical/code-health.html#disable-local-smells-via-code-comment-directives) or create a `code-health-rules.json` file which applies to the entire project. | <img style="margin: 10px 10px 10px 10px;" src="screenshots/custom_directive.png" alt="ACR" width="2000px"/> |
 
@@ -69,23 +70,30 @@ Location: `Code Health Monitor` > `Extension Settings`
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
 | **Enable Review Code Lenses** | Boolean | true | Enables/Disables showing Code Health Score and Code Smells in the active documents |
-| **Enable Auto Refactor** | Boolean | true | Enables/Disables the CodeScene Refactoring Agent |
-| **Agent Model** | String | `anthropic/claude-sonnet-5-5` | Model the Refactoring Agent uses. Left at the default, it follows the credentials you set: Anthropic, then OpenAI, then Google, then Amazon Bedrock. |
-| **Agent Model Override** | String | - | Any `provider/model` identifier. Overrides **Agent Model** when set. |
-| **Provider Options** | Object | - | Amazon Bedrock `amazon-bedrock:profile` and `amazon-bedrock:region` for the Refactoring Agent. |
 | **Server URL** | String | - | CodeScene server for browser sign-in. Empty uses `CS_ONPREM_URL`, then CodeScene Cloud. Used when Experimental: Sign In is on. |
-| **Auth Token** | String | - | Personal access token — an alternative to signing in, for WSL, remote and headless environments. Also used for refactoring. Browser sign-in is recommended. |
+| **Auth Token** | String | - | Personal access token — an alternative to signing in, for WSL, remote and headless environments. Browser sign-in is recommended. |
 | **Experimental: Sign In** | Boolean | false | Sign in to CodeScene in the browser (experimental). Requires a CodeScene IDE server with sign-in support. |
+| **AI Prompt: Personal Instructions** | String | - | Your own instructions, added to every prompt from **Send to chat** and **Copy prompt to clipboard**. See [Fixing issues with your AI assistant](#fixing-issues-with-your-ai-assistant). |
+| **AI Prompt: Send To Chat** | `auto`, `clipboard` | `auto` | Where **Send to chat** sends the prompt: `auto` opens Copilot Chat when it is available, `clipboard` always copies the prompt. |
 | **Enable Telemetry** | Boolean | true | Enable/Disable collecting anonymized telemetry for tracking usage and feature engagement. |
 
-### Refactoring Agent ###
+### Fixing issues with your AI assistant ###
 
-The Refactoring Agent runs with your own model provider account. Run **CodeScene: Set Refactoring Agent API key** to add an Anthropic, OpenAI or Google API key; keys are kept in VS Code secure storage, not in `settings.json`. For Amazon Bedrock, set **Provider Options** to an AWS profile and region instead. Run **CodeScene: test provider connectivity** to check the setup.
+When you are signed in to CodeScene, or have set an **Auth Token**, two buttons appear next to code smells in the Code Health Monitor, in the code smell documentation and on Goals:
+
+- **Send to chat** opens a new chat in Copilot Chat with a prompt that names the file, the function, the code smells and CodeScene's guidance for them. The prompt is typed in but not sent, so you can edit it first. If no AI chat is available, or AI features are turned off, the prompt is copied to the clipboard instead.
+- **Copy prompt to clipboard** only copies the prompt, for use with any other AI assistant.
+
+If you use an AI assistant with its own chat, such as Claude Code, set **AI Prompt: Send To Chat** to `clipboard`.
+
+To add your own instructions to every prompt, use **AI Prompt: Personal Instructions**. For instructions everyone working in a repository should share, commit them to `.codescene/ai-prompt.md`; they are added before your personal instructions. Each is limited to 4000 characters, and neither replaces CodeScene's own instructions.
+
+If the [CodeScene CodeHealth MCP server](https://github.com/codescene-oss/codescene-mcp-server) is installed, the prompt asks your AI assistant to use it to check the result.
 
 ### Debug logging ###
 
 CodeScene writes diagnostics to the **CodeScene Log** output channel and follows Visual Studio Code's log level (`info`, `debug`, `warn`, and `error`). CLI process lifecycle and JSON-RPC request/response summaries are logged at **Info**. To see workspace, repository, and review decision logs as well, run `Developer: Set Log Level...` and choose **Debug**.
 
-Source code, auth tokens, encoded refactor payloads, returned refactored code, device IDs, and telemetry user identifiers are not written to the log.
+Source code, auth tokens, device IDs, and telemetry user identifiers are not written to the log.
 
 _* Available time-limited for non CodeScene customers._

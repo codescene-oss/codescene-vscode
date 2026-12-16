@@ -1,68 +1,39 @@
 import { devmode } from '../../../centralized-webview-framework/cwf-html-utils';
 import { FileMetaType, DocsContextViewProps } from '../../../centralized-webview-framework/types';
-import { findFnToRefactor } from '../../../refactoring/utils';
-import { getAutoRefactorConfig } from '../ace/acknowledgement/ace-acknowledgement-mapper';
 import { getCWFDocType } from './utils';
 import { CodeSceneTabPanelState } from './cwf-webview-docs-panel';
 import { FunctionRange } from '../../../documentation/commands';
-import { FnToRefactor } from '../../../devtools-api/refactor-models';
 
-export async function getDocsData(state: CodeSceneTabPanelState): Promise<DocsContextViewProps> {
-  const { document, issueInfo, codeSmell, fnToRefactor } = state;
-  const docTypeCwf = getCWFDocType(issueInfo.category);
-
-  const config = getAutoRefactorConfig();
-  const toRefactor = fnToRefactor ?? (await findFnToRefactor(document, codeSmell));
-  if (toRefactor) state.fnToRefactor = toRefactor;
-
-  return {
+export function getDocsData(state: CodeSceneTabPanelState): Promise<DocsContextViewProps> {
+  return Promise.resolve({
     ideType: 'VSCode',
     view: 'docs',
     devmode: devmode,
     data: {
-      docType: docTypeCwf,
+      docType: getCWFDocType(state.issueInfo.category),
       fileData: getFileData(state),
-      autoRefactor: {
-        ...config,
-        visible: config.visible && docTypeCwf !== 'docs_general_code_health',
-        disabled: config.disabled || !toRefactor,
-      },
+    },
+  });
+}
+
+function getFileData(state: CodeSceneTabPanelState): FileMetaType | undefined {
+  const { issueInfo, document, functionRange } = state;
+  if (!document || !issueInfo) return undefined;
+  return {
+    fileName: document.fileName || '',
+    fn: {
+      name: issueInfo.fnName || functionRange?.function || '',
+      range: getRange(functionRange),
     },
   };
 }
 
-function getFileData(state: CodeSceneTabPanelState): FileMetaType | undefined {
-  const { issueInfo, document, fnToRefactor, functionRange } = state;
-  const fileData =
-    document && issueInfo
-      ? {
-          fileName: document?.fileName || '',
-          fn: {
-            name: issueInfo.fnName ?? fnToRefactor?.name ?? functionRange?.function ?? '',
-            range: getRange(fnToRefactor, functionRange),
-          },
-        }
-      : undefined;
-  return fileData;
-}
-
-function getRange(fnToRefactor: FnToRefactor | undefined, functionRange?: FunctionRange) {
-  if (fnToRefactor && fnToRefactor.range) {
-    return {
-      startLine: fnToRefactor.range['start-line'] ?? 0, // Adjusted only for display purposes (1-based)
-      startColumn: 0,
-      endLine: fnToRefactor.range['end-line'] ?? 0,
-      endColumn: 1,
-    };
-  } else if (functionRange && functionRange.range) {
-    // Use function range from review result when fnToRefactor is not available
-    return {
-      startLine: functionRange.range['start-line'] ?? 0, // Adjusted only for display purposes (1-based)
-      startColumn: 0,
-      endLine: functionRange.range['end-line'] ?? 0,
-      endColumn: 1,
-    };
-  } else {
-    return undefined;
-  }
+function getRange(functionRange?: FunctionRange) {
+  if (!functionRange?.range) return undefined;
+  return {
+    startLine: functionRange.range['start-line'] ?? 0,
+    startColumn: 0,
+    endLine: functionRange.range['end-line'] ?? 0,
+    endColumn: 1,
+  };
 }

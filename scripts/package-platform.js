@@ -74,10 +74,6 @@ function refreshAssets(tokenEnv, platform, arch) {
     return;
   }
   execSync(`node "${path.join(__dirname, 'update-cwf.js')}"`, { stdio: 'inherit', env: tokenEnv });
-  execSync(`node "${path.join(__dirname, 'update-cs-agent.js')}" ${platform} ${arch} --force`, {
-    stdio: 'inherit',
-    env: tokenEnv,
-  });
 }
 
 function packageExtension(platform, arch, projectRoot, buildNoAce, originalVscodeIgnore) {
@@ -97,7 +93,7 @@ function packageExtension(platform, arch, projectRoot, buildNoAce, originalVscod
   console.log('\nStep 3: Updating .vscodeignore...');
   updateVscodeIgnore(platform, arch, originalVscodeIgnore);
 
-  console.log('\nStep 4: Updating webview and agent...');
+  console.log('\nStep 4: Updating webview...');
   const tokenEnv = { ...process.env, GITHUB_TOKEN: process.env.GITHUB_TOKEN || '' };
   refreshAssets(tokenEnv, platform, arch);
 

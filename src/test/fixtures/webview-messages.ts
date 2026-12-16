@@ -21,7 +21,6 @@ export function homeMessageSamples({ fileName, fn, docType }: HomeMessageContext
     { messageType: 'goto-function-location', payload: { fileName } },
     { messageType: 'open-settings' },
     { messageType: 'open-docs-for-function', payload: { docType, fileName, fn } },
-    { messageType: 'request-and-present-refactoring', payload: { fileName, fn } },
     { messageType: 'stop-analysis' },
     { messageType: 'start-analysis' },
   ];
@@ -52,6 +51,5 @@ export const authMessageSamples: AuthMessage[] = [
 
 export const objectivesMessageSamples: MessageToIDEType[] = [
   { messageType: 'goal-work-session-start', payload: { goalId: 2 } },
-  { messageType: 'fix-goal', payload: { goalId: 2, path: 'src/orders.js' } },
 ];
 

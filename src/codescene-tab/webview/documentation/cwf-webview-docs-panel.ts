@@ -8,10 +8,9 @@ import { onDidChangeCwfAuth } from '../../../auth/cwf-auth';
 import { routeAuthMessage } from '../../../auth/auth-message-handler';
 import { getDocsData } from './docs-data-mapper';
 import Telemetry from '../../../telemetry';
-import { CsExtensionState } from '../../../cs-extension-state';
 import { getExtensionSettingsFilter } from '../../../extension-id';
-import { onDidChangeConfiguration } from '../../../configuration';
 import { recordLinkClick } from '../../../centralized-webview-framework/link-telemetry';
+import { handleAiPrompt, isAiPromptMessage } from '../../../ai-prompt';
 
 export type CodeSceneTabPanelState = InteractiveDocsParams & {
   isStale?: boolean;
@@ -49,12 +48,7 @@ export class CodeSceneCWFDocsTabPanel implements Disposable {
     this.webViewPanelDisposable = this.webViewPanel.onDidDispose(() => this.dispose());
     this.webViewPanel.webview.onDidReceiveMessage(this.handleMessages, this, this.disposables);
 
-    this.disposables.push(onDidChangeCwfAuth(() => this.refreshAceState()));
-    this.disposables.push(
-      CsExtensionState.onAceStateChanged(() => this.refreshAceState()),
-      CsExtensionState.onAuthChanged(() => this.refreshAceState()),
-      onDidChangeConfiguration('authToken', () => this.refreshAceState())
-    );
+    this.disposables.push(onDidChangeCwfAuth(() => this.refresh()));
     vscode.workspace.onDidCloseTextDocument(
       (e) => {
         const closedThisDoc = this.state?.document === e;
@@ -70,6 +64,10 @@ export class CodeSceneCWFDocsTabPanel implements Disposable {
     try {
       if (recordLinkClick(message)) return;
       if (await routeAuthMessage(message)) return;
+      if (isAiPromptMessage(message)) {
+        await handleAiPrompt(message);
+        return;
+      }
       if (!this.state) return;
       await this.handleDocumentationMessage(this.state, message);
     } catch (e) {
@@ -77,7 +75,7 @@ export class CodeSceneCWFDocsTabPanel implements Disposable {
     }
   }
 
-  private async refreshAceState() {
+  private async refresh() {
     if (this.state) {
       await this.webViewPanel.webview.postMessage(updateRendererMessage(await getDocsData(this.state)));
     }
@@ -108,30 +106,6 @@ export class CodeSceneCWFDocsTabPanel implements Disposable {
       },
       'goto-function-location': () => {
         void showDocAtPosition(params.document, params.issueInfo.position);
-      },
-
-      acknowledged: async () => {
-        await CsExtensionState.setAcknowledgedAceUsage(true);
-        void vscode.commands.executeCommand(
-          'codescene.requestAndPresentRefactoring',
-          params.document,
-          'interactive-docs',
-          params.fnToRefactor,
-          false, // Never skip cache
-          params.codeSmell
-        );
-        this.webViewPanel.dispose();
-      },
-      'request-and-present-refactoring': () => {
-        void vscode.commands.executeCommand(
-          'codescene.requestAndPresentRefactoring',
-          params.document,
-          'interactive-docs',
-          params.fnToRefactor,
-          false, // Never skip cache
-          params.codeSmell
-        );
-        this.webViewPanel.dispose();
       },
     };
 

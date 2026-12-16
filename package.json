@@ -34,10 +34,7 @@
     "refactoring",
     "technical debt",
     "ai",
-    "anthropic",
-    "openai",
-    "gemini",
-    "gpt",
+    "copilot",
     "ai code review"
   ],
   "activationEvents": [
@@ -83,14 +80,6 @@
       {
         "command": "codescene.copyDeviceId",
         "title": "CodeScene: copy Device ID"
-      },
-      {
-        "command": "codescene.setProviderApiKey",
-        "title": "CodeScene: Set Refactoring Agent API key"
-      },
-      {
-        "command": "codescene.testConnectivity",
-        "title": "CodeScene: test provider connectivity"
       },
       {
         "command": "codescene.browserSignIn",
@@ -153,14 +142,6 @@
           "when": "!config.codescene.enableAutomaticAnalysis"
         },
         {
-          "command": "codescene.setProviderApiKey",
-          "when": "config.codescene.enableAutoRefactor"
-        },
-        {
-          "command": "codescene.testConnectivity",
-          "when": "codescene.aceUsable"
-        },
-        {
           "command": "codescene.browserSignIn",
           "when": "codescene.signInActive"
         },
@@ -193,83 +174,6 @@
           "description": "Automatically analyze file changes in the workspace. Open editors are still reviewed for diagnostics and CodeLenses when this is off.",
           "order": 2
         },
-        "codescene.enableAutoRefactor": {
-          "type": "boolean",
-          "default": true,
-          "description": "Enable CodeScene Refactoring Agent",
-          "order": 15
-        },
-        "codescene.agentModel": {
-          "type": "string",
-          "default": "anthropic/claude-sonnet-5-5",
-          "enum": [
-            "anthropic/claude-sonnet-5-5",
-            "anthropic/claude-opus-5-5",
-            "anthropic/claude-fable-5-2",
-            "anthropic/claude-haiku-5-5",
-            "openai/gpt-6.1-sol",
-            "openai/gpt-6-astra",
-            "openai/gpt-6.1-terra",
-            "openai/gpt-6-luna",
-            "google/gemini-4-carbon",
-            "google/gemini-4-argon",
-            "google/gemini-4-hydrogen",
-            "google/gemini-3.8-flash",
-            "amazon-bedrock/eu.anthropic.claude-sonnet-5-5",
-            "amazon-bedrock/eu.anthropic.claude-opus-5-5",
-            "amazon-bedrock/eu.anthropic.claude-haiku-5-5",
-            "amazon-bedrock/us.anthropic.claude-sonnet-5-5",
-            "amazon-bedrock/us.anthropic.claude-opus-5-5",
-            "amazon-bedrock/us.anthropic.claude-haiku-5-5",
-            "amazon-bedrock/global.anthropic.claude-fable-5-2"
-          ],
-          "enumDescriptions": [
-            "Claude Sonnet 5.5 via Anthropic API - Recommended",
-            "Claude Opus 5.5 via Anthropic API - Most capable Opus",
-            "Claude Fable 5.2 via Anthropic API - Most capable, highest cost",
-            "Claude Haiku 5.5 via Anthropic API - Fast and lightweight",
-            "GPT-6.1 Sol via OpenAI API",
-            "GPT-6 Astra via OpenAI API - Most capable, highest cost",
-            "GPT-6.1 Terra via OpenAI API - Lower cost",
-            "GPT-6 Luna via OpenAI API - Fast and lightweight",
-            "Gemini 4 Carbon via Google API",
-            "Gemini 4 Argon via Google API",
-            "Gemini 4 Hydrogen via Google API - Lower cost",
-            "Gemini 3.8 Flash via Google API - Fast and efficient",
-            "Claude Sonnet 5.5 via Amazon Bedrock (EU)",
-            "Claude Opus 5.5 via Amazon Bedrock (EU)",
-            "Claude Haiku 5.5 via Amazon Bedrock (EU) - Fast and lightweight",
-            "Claude Sonnet 5.5 via Amazon Bedrock (US)",
-            "Claude Opus 5.5 via Amazon Bedrock (US)",
-            "Claude Haiku 5.5 via Amazon Bedrock (US) - Fast and lightweight",
-            "Claude Fable 5.2 via Amazon Bedrock (Global) - Most capable, highest cost"
-          ],
-          "description": "Model to use for the Refactoring Agent.",
-          "order": 16
-        },
-        "codescene.agentModelOverride": {
-          "type": "string",
-          "default": "",
-          "description": "Custom model identifier. If set, overrides the dropdown selection above.",
-          "order": 17
-        },
-        "codescene.providerOptions": {
-          "type": "object",
-          "properties": {
-            "amazon-bedrock:profile": {
-              "type": "string",
-              "description": "AWS profile name for Amazon Bedrock"
-            },
-            "amazon-bedrock:region": {
-              "type": "string",
-              "description": "AWS region for Amazon Bedrock"
-            }
-          },
-          "additionalProperties": false,
-          "default": {},
-          "markdownDescription": "Amazon Bedrock options for the Refactoring Agent. API keys for Anthropic, OpenAI and Google are kept in VS Code secure storage: **[Set API key](command:codescene.setProviderApiKey)**\n\n**[Test connectivity](command:codescene.testConnectivity)**",
-          "order": 18
-        },
         "codescene.serverUrl": {
           "type": "string",
           "default": "",
@@ -279,7 +183,7 @@
         "codescene.authToken": {
           "type": "string",
           "default": "",
-          "description": "Personal access token — an alternative to signing in, for WSL, remote and headless environments. Also used for refactoring. Browser sign-in is recommended.",
+          "description": "Personal access token — an alternative to signing in, for WSL, remote and headless environments. Browser sign-in is recommended.",
           "order": 19.5
         },
         "codescene.experimental.signIn": {
@@ -290,6 +194,29 @@
             "experimental"
           ],
           "order": 19.6
+        },
+        "codescene.aiPrompt.personalInstructions": {
+          "type": "string",
+          "default": "",
+          "editPresentation": "multilineText",
+          "scope": "application",
+          "markdownDescription": "Your own instructions, added to every prompt from **Send to chat** and **Copy prompt to clipboard**. For instructions the whole team should share, commit a `.codescene/ai-prompt.md` file to the repository instead; it is added before these.",
+          "order": 19.7
+        },
+        "codescene.aiPrompt.sendToChat": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "clipboard"
+          ],
+          "enumDescriptions": [
+            "Open the prompt in VS Code's built-in AI chat, or copy it to the clipboard when that chat is not available.",
+            "Always copy the prompt to the clipboard, for AI assistants with their own chat, such as Claude Code, Cline or Continue."
+          ],
+          "default": "auto",
+          "scope": "application",
+          "markdownDescription": "Where **Send to chat** sends the CodeScene prompt.",
+          "order": 19.8
         },
         "codescene.enableTelemetry": {
           "type": "boolean",
@@ -337,7 +264,6 @@
     "benchmark": "mocha --config .mocharc.bench.json",
     "test:coverage": "c8 npm run test",
     "updatecwf": "node scripts/update-cwf.js",
-    "updateagent": "node scripts/update-cs-agent.js",
     "release:test": "node ./scripts/create-test-release.js"
   },
   "extensionDependencies": [

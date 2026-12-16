@@ -1,7 +1,5 @@
-import * as vscode from 'vscode';
-import * as nodePath from 'path';
 import type { LocalFileResult, ObjectiveRecommendation, ObjectivesSnapshot } from '../centralized-webview-framework/types/objectives';
-import type { FixGoalTarget, GoalFinding } from '../refactoring/agent-types';
+import type { FixGoalTarget, GoalFinding } from './goal-target';
 
 type Objective = ObjectivesSnapshot['objectives'][number];
 
@@ -61,37 +59,19 @@ export function resolveFixGoalTarget(
   return validateFileEntry(objective, path, snapshot!['repo-root'], goalId);
 }
 
-export interface FixGoalDeps {
-  snapshot: () => ObjectivesSnapshot | undefined;
-  enabled: () => boolean;
-  openDocument: (fsPath: string) => Thenable<vscode.TextDocument>;
-  executeCommand: (command: string, ...args: unknown[]) => Thenable<unknown>;
-  log: (message: string) => void;
+export interface GoalPromptTarget {
+  target: FixGoalTarget;
+  why?: string;
 }
 
-export async function handleFixGoal(goalId: number, path: string, deps: FixGoalDeps): Promise<void> {
-  if (!deps.enabled()) {
-    deps.log(`[fix-goal] Ignoring goal ${goalId}: the Refactoring Agent is not enabled`);
-    return;
-  }
-
-  const target = resolveFixGoalTarget(deps.snapshot(), goalId, path);
-  if (typeof target === 'string') {
-    deps.log(`[fix-goal] Ignoring goal ${goalId} ${path}: ${target}`);
-    return;
-  }
-
-  let document: vscode.TextDocument;
-  try {
-    document = await deps.openDocument(nodePath.join(target.repoRoot, target.path));
-  } catch (error) {
-    deps.log(`[fix-goal] Failed to open document for goal ${goalId} ${path}: ${error}`);
-    return;
-  }
-
-  try {
-    await deps.executeCommand('codescene.requestAndPresentRefactoring', document, 'objectives', undefined, false, undefined, target);
-  } catch (error) {
-    deps.log(`[fix-goal] Failed to execute refactoring command for goal ${goalId} ${path}: ${error}`);
-  }
+export function resolveGoalPromptTarget(
+  snapshot: ObjectivesSnapshot | undefined,
+  goalId: number,
+  path: string
+): GoalPromptTarget | string {
+  const target = resolveFixGoalTarget(snapshot, goalId, path);
+  if (typeof target === 'string') return target;
+  const objective = findGoalObjective(snapshot, goalId);
+  const why = typeof objective === 'string' ? undefined : objective.subject.recommendation?.text;
+  return { target, why };
 }

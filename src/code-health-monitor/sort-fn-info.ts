@@ -3,19 +3,14 @@ import { DeltaFunctionInfo } from './delta-function-info';
 import { DeltaIssue } from './delta-issue';
 
 /**
- * Sort function level issues by refactorability, then by line number.
+ * Sort function level issues by change detail status, then by line number.
  */
 export function sortFnInfo(a: DeltaFunctionInfo, b: DeltaFunctionInfo) {
   // If one of the items has an undefined range, sort it last (functions with fixed issues might have null range)
   if (!a.range) return 1;
   if (!b.range) return -1;
 
-  // Refactorability first
-  const aRef = a.isRefactoringSupported ? -1 : 1;
-  const bRef = b.isRefactoringSupported ? -1 : 1;
-  if (aRef !== bRef) return aRef - bRef;
-
-  // Then by child change detail status.
+  // By child change detail status.
   const aChangeDetailsStatus = avgChangeDetailOrder(a);
   const bChangeDetailsStatus = avgChangeDetailOrder(b);
   if (aChangeDetailsStatus !== bChangeDetailsStatus) return aChangeDetailsStatus - bChangeDetailsStatus;

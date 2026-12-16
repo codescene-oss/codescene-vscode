@@ -100,7 +100,7 @@ function resolveErrorMessage(context: string, error: Error): string {
   }
 
   if (msg.includes('java.net.http.httptimeoutexception')) {
-    return `${context}. The latest refactoring has timed out.`;
+    return `${context}. The request timed out.`;
   }
 
   return `${context}. ${JSON.stringify(serializeError(error))}`;

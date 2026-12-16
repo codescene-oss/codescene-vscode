@@ -4,7 +4,6 @@ import Telemetry from '../../telemetry';
 import { commonResourceRoots } from '../../webview-utils';
 import { getHomeData, analysisJobsToCwf } from './home-props-utils';
 import { AnalysisEvent, DeltaAnalysisEvent, DevtoolsAPI } from '../../devtools-api';
-import { CsExtensionState } from '../../cs-extension-state';
 import { FileWithIssues } from '../file-with-issues';
 import { convertFileIssueToCWFDeltaItem } from '../../centralized-webview-framework/cwf-parsers';
 import { BackgroundServiceView } from '../background-view';
@@ -12,7 +11,6 @@ import { handleCWFMessage } from './cwf-message-handlers';
 import { MessageToIDEType } from '../../centralized-webview-framework/types/messages';
 import {
   AnalysisState,
-  AutoRefactorConfig,
   FileDeltaData,
   IdeContextType,
   Job,
@@ -20,10 +18,8 @@ import {
 import { initBaseContent, updateRendererMessage } from '../../centralized-webview-framework/cwf-html-utils';
 import { cwfAuthSurface, onDidChangeCwfAuth } from '../../auth/cwf-auth';
 import { onDidChangeCwfObjectives } from '../../objectives/cwf-objectives';
-import { fixGoalJobs } from '../../objectives/fix-goal-jobs';
 import { authViewProps } from '../../auth/auth-view-props';
 import type { AuthSurface } from '../../auth/auth-flow';
-import { getAutoRefactorConfig } from '../../codescene-tab/webview/ace/acknowledgement/ace-acknowledgement-mapper';
 import { automaticAnalysisEnabled, onDidChangeConfiguration } from '../../configuration';
 import { monitorJobCounts } from './analysis-batch';
 import { acquireGitApi, getRepoRootPath, onFileDeletedFromGit } from '../../git-utils';
@@ -47,7 +43,6 @@ export function getHomeViewInstance(): HomeView | undefined {
 interface IdeContextData {
   showOnboarding: boolean;
   fileDeltaData: FileDeltaData[];
-  autoRefactor: AutoRefactorConfig;
   jobs: Job[];
   analysisState?: AnalysisState;
   totalCount?: number;
@@ -65,7 +60,6 @@ export class HomeView implements WebviewViewProvider, Disposable {
   private ideContextData: IdeContextData = {
     showOnboarding: false,
     fileDeltaData: [], // refined fileIssueMap in the CWF format
-    autoRefactor: getAutoRefactorConfig(),
     jobs: [],
     analysisState: automaticAnalysisEnabled() ? 'idle' : 'stopped',
     remainingCount: 0,
@@ -78,12 +72,8 @@ export class HomeView implements WebviewViewProvider, Disposable {
       DevtoolsAPI.onDidAnalysisStateChange((e) => this.handleRunningsJobs(e)), // Detect changes to running analysis state
       DevtoolsAPI.onDidDeltaAnalysisComplete((e) => this.handleDeltaUpdate(e)), // Detect delta analysis complete
       onFileDeletedFromGit((filePath) => this.handleFileDelete(filePath)), // Detect file deletions from Git
-      CsExtensionState.onAceStateChanged(() => this.refreshAceState()), // Detect change to ACE status
-      CsExtensionState.onAuthChanged(() => this.refreshAceState()),
       onDidChangeCwfAuth(() => this.update()),
       onDidChangeCwfObjectives(() => this.update()),
-      fixGoalJobs.onDidChange(() => this.update()),
-      onDidChangeConfiguration('authToken', () => this.refreshAceState()), // Detect change to ACE auth token in settings
       onDidChangeConfiguration('enableAutomaticAnalysis', () => this.handleAutomaticAnalysisSetting())
     );
 
@@ -208,8 +198,7 @@ export class HomeView implements WebviewViewProvider, Disposable {
   private homePayload() {
     return getHomeData({
       fileDeltaData: this.ideContextData.fileDeltaData,
-      jobs: [...this.ideContextData.jobs, ...fixGoalJobs.jobs],
-      autoRefactor: this.ideContextData.autoRefactor,
+      jobs: this.ideContextData.jobs,
       showOnboarding: false,
       analysisState: this.ideContextData.analysisState,
       totalCount: this.ideContextData.totalCount,
@@ -250,11 +239,6 @@ export class HomeView implements WebviewViewProvider, Disposable {
     this.removeTreeEntry(filePath);
     this.updateActivityBadge();
     this.rebuildFileDeltaData();
-    this.update();
-  }
-
-  private refreshAceState() {
-    this.ideContextData.autoRefactor = getAutoRefactorConfig();
     this.update();
   }
 

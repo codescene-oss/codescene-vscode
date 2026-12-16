@@ -168,13 +168,13 @@ suite('Contract outbound params Test Suite', () => {
   const telemetryContextCallSites: Variants = {
     'all inputs: internal user, telemetry on': telemetryEnvironment(everyTelemetryInput, async () => {
       client.refreshTelemetryContext();
-      await DevtoolsAPI.scoreContent(REPO, 'src/file.ts', 'const a = 1;');
+      await client.review({ path: 'src/file.ts', 'file-content': 'const a = 1;', 'repo-path': REPO });
     }),
     'optional inputs missing: not internal, telemetry off': telemetryEnvironment(noTelemetryInput, async () => {
       setMockTelemetryLevel('off');
       try {
         client.refreshTelemetryContext();
-        await DevtoolsAPI.scoreContent(REPO, 'src/file.ts', 'const a = 1;');
+        await client.review({ path: 'src/file.ts', 'file-content': 'const a = 1;', 'repo-path': REPO });
       } finally {
         resetMockTelemetryLevel();
       }
@@ -233,7 +233,6 @@ suite('Contract outbound params Test Suite', () => {
       method: 'cs-ide/review',
       variants: {
         'all inputs': () => client.review({ path: 'src/file.ts', 'file-content': 'const a = 1;', 'repo-path': REPO, 'cache-path': '/cache' }),
-        'call site: scoring a goal fix proposal': () => DevtoolsAPI.scoreContent(REPO, 'src/file.ts', 'const a = 1;'),
         'optional inputs missing': () => client.review({ path: 'src/file.ts' }),
       },
     },
@@ -383,17 +382,6 @@ suite('Contract outbound params Test Suite', () => {
       }
     });
   }
-
-  test('scoreContent sends one cs-ide/review with repo-path and no reviewFiles', async () => {
-    await client.request('test/captured', {});
-    await DevtoolsAPI.scoreContent(REPO, 'src/file.ts', 'const a = 1;');
-    const received = await client.request<Captured[]>('test/captured', {});
-    assert.deepStrictEqual(
-      received.map((m) => m.method),
-      ['cs-ide/review']
-    );
-    assert.deepStrictEqual(received[0].params, { path: 'src/file.ts', 'file-content': 'const a = 1;', 'repo-path': REPO });
-  });
 
   suite('coverage', () => {
     test('every schematized request and inbound notification of the manifest is either tested or named as not sent by VS Code', () => {

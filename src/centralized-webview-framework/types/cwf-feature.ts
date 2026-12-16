@@ -6,4 +6,5 @@ export type FeatureFlags =
   | 'ide-auth'
   | 'ide-objectives'
   | 'ide-goal-fix'
-  | 'goal-work-sessions';
+  | 'goal-work-sessions'
+  | 'ai-prompt';

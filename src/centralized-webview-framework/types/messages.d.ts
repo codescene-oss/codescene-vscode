@@ -1,4 +1,4 @@
-import { FunctionInfoExternal } from './delta';
+import { FunctionInfoExternal, FunctionToRefactor } from './delta';
 import { IdeContextType, WebViewPropsType } from './index';
 
 export type MessageType = {
@@ -14,6 +14,21 @@ export type OpenDocsMessage = {
     fn?: FunctionInfoExternal;
   };
 };
+
+export type AiPromptTarget =
+  | { kind: 'function'; fileName: string; fn?: FunctionInfoExternal; fnToRefactor?: FunctionToRefactor }
+  | { kind: 'file'; fileName: string }
+  | { kind: 'goal'; goalId: number; path: string };
+
+export type AiPromptPayload = {
+  target: AiPromptTarget;
+  smells?: { category: string; details?: string; line?: number; guidance?: string }[];
+  smellGuidance?: { category: string; guidance: string }[];
+};
+
+export type AiPromptMessage =
+  | { messageType: 'open-ai-chat'; payload: AiPromptPayload }
+  | { messageType: 'copy-ai-prompt'; payload: AiPromptPayload };
 
 export type MessageToIDEType =
   | { messageType: 'init'; payload: WebViewPropsType['view'] }
@@ -93,4 +108,5 @@ export type MessageToIDEType =
   | { messageType: 'auth-open-pat-page' }
   | { messageType: 'goal-work-session-start'; payload: { goalId: number } }
   | { messageType: 'fix-goal'; payload: { goalId: number; path: string } }
+  | AiPromptMessage
   | { messageType: 'auth-reauthorize' };

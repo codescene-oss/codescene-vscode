@@ -81,19 +81,19 @@ suite('cwf-html-utils Test Suite', () => {
     try {
       assert.deepStrictEqual(updateRendererMessage({ ideType: 'VSCode', view: 'auth' }), {
         messageType: 'update-renderer',
-        payload: { ideType: 'VSCode', view: 'auth', featureFlags: ['ide-auth'], auth: payload },
+        payload: { ideType: 'VSCode', view: 'auth', featureFlags: ['ide-auth', 'ai-prompt'], auth: payload },
       });
     } finally {
       setCwfAuth(undefined);
     }
   });
 
-  test('initBaseContent embeds the ide-auth flag while sign-in is active', () => {
+  test('initBaseContent embeds the ide-auth and ai-prompt flags while signed in', () => {
     (CsExtensionState as any)._instance = { extensionUri: { toString: () => '/ext' } };
     setCwfAuth(authPayloadFixture('auth-payload-account-pick'));
     try {
       const html = initBaseContent(fakeWebview, { ideType: 'VSCode', view: 'auth' });
-      assert.ok(html.includes('"featureFlags":["ide-auth"]'), html);
+      assert.ok(html.includes('"featureFlags":["ide-auth","ai-prompt"]'), html);
     } finally {
       setCwfAuth(undefined);
     }

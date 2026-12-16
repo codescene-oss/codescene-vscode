@@ -1,4 +1,4 @@
-.PHONY: build package package-darwin-arm64 package-darwin-x64 package-linux-arm64 package-linux-x64 package-win32-x64 package-all tsc clean lint watch test pretest test1 test-release updatecwf updateagent benchmark benchmark-isolated
+.PHONY: build package package-darwin-arm64 package-darwin-x64 package-linux-arm64 package-linux-x64 package-win32-x64 package-all tsc clean lint watch test pretest test1 test-release updatecwf benchmark benchmark-isolated
 
 .DEFAULT_GOAL := build
 
@@ -14,7 +14,6 @@ pretest:     ; @$(RUN) pretest
 test:        ; @$(RUN) test
 clean:       ; @$(RUN) clean
 updatecwf:   ; @$(RUN) updatecwf
-updateagent: ; @$(RUN) updateagent
 
 # Runs just one test.
 # Example: make test1 TEST='workspace-watch'
@@ -26,7 +25,6 @@ watch:
 package: lint pretest
 	npm i
 	$(MAKE) updatecwf
-	$(MAKE) updateagent
 	test -z "$$(git status --porcelain)" || (echo "Error: Working directory must be clean (per git status)" && exit 1); \
 	node -e "const fs=require('fs');const f='.vscodeignore';fs.writeFileSync(f,fs.readFileSync(f,'utf8').split('\n').filter(l=>!l.startsWith('cs-*')).join('\n'))"; \
 	node ./scripts/bundle-cli-for-current-platform.js; \

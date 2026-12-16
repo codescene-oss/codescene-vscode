@@ -14,7 +14,6 @@ import { register as registerCsDocProvider } from './documentation/csdoc-provide
 import { createBundledIdeServer, verifyIdeServerVersion } from './download';
 import { reviewDocumentSelector } from './language-support';
 import { deactivate as deactivateLog, logOutputChannel, registerShowLogCommand } from './log';
-import { initAce } from './refactoring';
 import { register as registerCodeActionProvider } from './review/codeaction';
 import { CsReviewCodeLensProvider } from './review/codelens';
 import Reviewer from './review/reviewer';
@@ -27,8 +26,6 @@ import { acquireGitApi, deactivate as deactivateGitUtils, getRepoRootPath } from
 import { discoverCodeHealthRulesFileUris } from './git/codescene-file-discovery';
 import { createWorkspaceWatchDependencies, WorkspaceWatch } from './git/workspace-watch';
 import { onGitDetectedAsUnavailable } from './git/git-detection';
-import { runConnectivityTestCommand } from './refactoring/connectivity';
-import { killAllAgentProcesses } from './refactoring/agent-process';
 import { initExtensionId } from './extension-id';
 import { guardWindowLifecycleDuringTests, reloadWindowForUpdate } from './extension-reload';
 
@@ -144,18 +141,6 @@ function setupCodeLensProviders(context: vscode.ExtensionContext) {
   context.subscriptions.push(codeLensProviderRegistration);
 }
 
-function setupAceConfiguration(context: vscode.ExtensionContext) {
-  // If configuration option is changed, en/disable ACE capabilities accordingly - debounce to handle rapid changes
-  const debouncedSetEnabledAce = debounce((enabled: boolean) => {
-    void vscode.commands.executeCommand('codescene.ace.setEnabled', enabled);
-  }, 500);
-  const aceConfigDisposable = onDidChangeConfiguration('enableAutoRefactor', (e) => {
-    debouncedSetEnabledAce(e.value);
-  });
-  DISPOSABLES.push(aceConfigDisposable);
-  context.subscriptions.push(aceConfigDisposable);
-}
-
 function registerAuth(context: vscode.ExtensionContext, ideServer: CsIdeServerClient) {
   const objectives = activateObjectives(ideServer);
   const disposables = [...activateAuth(context, ideServer, objectives), ...objectives.disposables];
@@ -165,7 +150,6 @@ function registerAuth(context: vscode.ExtensionContext, ideServer: CsIdeServerCl
 
 function registerExtensionUi(context: vscode.ExtensionContext) {
   CsExtensionState.addListeners(context);
-  initAce(context);
 
   const gitUnavailableDisposable = onGitDetectedAsUnavailable(() => {
     void vscode.window.showWarningMessage("'Git' binary not found by the CodeScene extension, or Git not initialized in this project.");
@@ -179,7 +163,6 @@ function registerExtensionUi(context: vscode.ExtensionContext) {
   registerCsDocProvider(context);
   activateCHMonitor(context);
 
-  setupAceConfiguration(context);
 }
 
 async function completeActivation(context: vscode.ExtensionContext, ideServer: CsIdeServerClient) {
@@ -230,13 +213,6 @@ function registerCommands(context: vscode.ExtensionContext) {
   context.subscriptions.push(stopAutomaticAnalysisCmd, startAutomaticAnalysisCmd);
 
   registerCHRulesCommands(context);
-  registerTestConnectivityCommand(context);
-}
-
-function registerTestConnectivityCommand(context: vscode.ExtensionContext) {
-  const cmd = vscode.commands.registerCommand('codescene.testConnectivity', runConnectivityTestCommand);
-  DISPOSABLES.push(cmd);
-  context.subscriptions.push(cmd);
 }
 
 function registerOpenCsSettingsCommand(context: vscode.ExtensionContext) {
@@ -335,7 +311,6 @@ function loadLegacySession(context: vscode.ExtensionContext) {
 // This method is called when your extension is deactivated
 export async function deactivate() {
   await Telemetry.endSession();
-  killAllAgentProcesses();
   deactivateAddon();
   deactivateGitUtils();
   deactivateLog();

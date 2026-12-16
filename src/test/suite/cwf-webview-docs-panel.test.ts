@@ -7,7 +7,6 @@ import { TestTextDocument } from '../mocks/test-text-document';
 import { createMockExtensionContext } from '../mocks/mock-extension-context';
 import {
   getWebviewMessageHandler,
-  getWebviewPostMessageCalls,
   resetWebviewPanelMocks,
 } from '../setup';
 import { initExtensionId } from '../../extension-id';
@@ -71,23 +70,6 @@ suite('CodeSceneCWFDocsTabPanel Test Suite', () => {
     panel.state = createDocsParams();
   }
 
-  suite('ACE state listeners', () => {
-    test('refreshAceState posts update when ACE state changes', async () => {
-      primeDocsPanel();
-      getWebviewPostMessageCalls().length = 0;
-
-      (CsExtensionState as any)._instance.aceStateChangedEmitter.fire();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-
-      assert.ok(
-        getWebviewPostMessageCalls().some(
-          (msg: any) => msg?.messageType === 'update-renderer'
-        ),
-        'Expected update-renderer postMessage after ACE state change'
-      );
-    });
-  });
-
   test('open-settings uses workspace settings when available', async () => {
     vscode.commands.executeCommand = ((command: string, ...args: unknown[]) => {
       executedCommands.push({ command, args });
@@ -105,6 +87,14 @@ suite('CodeSceneCWFDocsTabPanel Test Suite', () => {
       'Expected workspace settings command'
     );
     assert.strictEqual(executedCommands[0].args[0], '@ext:CodeScene.codescene-vscode');
+  });
+
+  test('prompt messages go to the AI prompt handler', async () => {
+    primeDocsPanel();
+    const handler = getWebviewMessageHandler();
+    await handler!({ messageType: 'copy-ai-prompt', payload: { target: { kind: 'goal', goalId: 1, path: 'a.ts' } } });
+
+    assert.deepStrictEqual(logged.map((e) => e.name), ['ai-prompt-failed']);
   });
 
   test('open-settings reports code-health-monitor-open-settings', async () => {

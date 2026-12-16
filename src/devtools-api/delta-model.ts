@@ -1,4 +1,3 @@
-import { FnToRefactor } from './refactor-models';
 
 /* eslint-disable @typescript-eslint/naming-convention */
 export interface Delta {
@@ -64,9 +63,6 @@ export const sortOrder: { [key in ChangeType]: number } = {
 export interface FunctionFinding {
   'change-details': ChangeDetail[];
   function: Function;
-
-  /* Present if the function finding is deemed refactorable. See DevtoolsAPI.addRefactorableFunctions() */
-  refactorableFn?: FnToRefactor;
 }
 
 export interface Function {

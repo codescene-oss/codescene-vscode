@@ -14,6 +14,7 @@ import { setAutomaticAnalysisEnabled } from '../../configuration';
 import { logOutputChannel } from '../../log';
 import { findFunctionPosition } from './function-symbols';
 import { recordLinkClick } from '../../centralized-webview-framework/link-telemetry';
+import { handleAiPrompt, isAiPromptMessage } from '../../ai-prompt';
 
 /**
  * Finds position data fora. function and opens the function in editor
@@ -36,27 +37,6 @@ async function documentToShow(homeView: HomeView, fileName: string): Promise<vsc
     logOutputChannel.warn(`Could not open ${fileName}: ${e}`);
     return undefined;
   }
-}
-
-/**
- * NYI: Find function in VSCode state and trigger autorefactor panel
- * @param payload
- */
-async function handleAutoRefactor(homeView: HomeView, payload: any) {
-  const document = await findOrOpenDocument(payload.fileName);
-  const foundFileFunction = getFileAndFunctionFromState(homeView.getFileIssueMap(), payload.fileName, {
-    name: payload.fn.name,
-    startLine: payload.fn.range.startLine,
-  });
-
-  if (!foundFileFunction?.fnToRefactor) return;
-
-  void vscode.commands.executeCommand(
-    'codescene.requestAndPresentRefactoring',
-    document,
-    'code-health-details',
-    foundFileFunction?.fnToRefactor
-  );
 }
 
 /**
@@ -89,7 +69,12 @@ function handleOpenDocs(homeView: HomeView, payload: OpenDocsMessage['payload'])
         'end-column': payload.fn?.range?.endColumn ?? 1,
       },
     } as CodeSmell,
-    { fnToRefactor: foundFileFunction.fnToRefactor }
+    {
+      functionRange:
+        payload.fn?.name && foundFileFunction.reviewRange
+          ? { function: payload.fn.name, range: foundFileFunction.reviewRange }
+          : undefined,
+    }
   );
   if (docsParams) {
     void vscode.commands.executeCommand('codescene.openInteractiveDocsPanel', docsParams, 'code-health-details');
@@ -131,9 +116,6 @@ function handleLifecyleMessage(homeView: HomeView, message: MessageToIDEType) {
  */
 function handlePanelMessage(homeView: HomeView, message: MessageToIDEType) {
   switch (message.messageType) {
-    case 'request-and-present-refactoring':
-      void handleAutoRefactor(homeView, message.payload);
-      return;
     case 'open-docs-for-function':
       handleOpenDocs(homeView, message.payload);
       return;
@@ -170,7 +152,6 @@ function handleAnalysisMessage(message: MessageToIDEType) {
 
 type ObjectivesActions = {
   startWorkSession(goalId: number): Promise<void>;
-  fixGoal(goalId: number, path: string): Promise<void>;
 };
 
 let objectivesActions: ObjectivesActions | undefined;
@@ -193,10 +174,15 @@ async function handleObjectivesMessage(message: MessageToIDEType) {
     case 'goal-work-session-start':
       await objectivesActions.startWorkSession(message.payload.goalId);
       return;
-    case 'fix-goal':
-      await objectivesActions.fixGoal(message.payload.goalId, message.payload.path);
-      return;
   }
+}
+
+async function routeSharedMessage(message: MessageToIDEType): Promise<boolean> {
+  if (recordLinkClick(message)) return true;
+  if (await routeAuthMessage(message)) return true;
+  if (!isAiPromptMessage(message)) return false;
+  await handleAiPrompt(message);
+  return true;
 }
 
 /**
@@ -206,8 +192,7 @@ async function handleObjectivesMessage(message: MessageToIDEType) {
  * @returns
  */
 export async function handleCWFMessage(homeView: HomeView, message: MessageToIDEType) {
-  if (recordLinkClick(message)) return;
-  if (await routeAuthMessage(message)) return;
+  if (await routeSharedMessage(message)) return;
   switch (getMessageCategory(message.messageType)) {
     case 'lifecycle':
       handleLifecyleMessage(homeView, message);
