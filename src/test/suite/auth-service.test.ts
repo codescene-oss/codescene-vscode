@@ -982,6 +982,16 @@ suite('AuthService server choice', () => {
     );
   });
 
+  test('chooseServer logs kind cloud when typed URL normalizes to cloud URL', async () => {
+    const cloudUrl = authStatusFixture('signed-out').server['cloud-url'];
+    await startWith(() => ({ url: cloudUrl, reachable: true, 'oauth-supported': true, error: null }));
+    await harness.service.chooseServer('codescene.io', true);
+    assert.deepStrictEqual(
+      { writes: harness.settings.serverWrites, chosen: harness.events[0] },
+      { writes: [cloudUrl], chosen: { name: 'auth-server-chosen', data: { kind: 'cloud' } } }
+    );
+  });
+
   const failures = [
     { name: 'the server is unreachable', check: () => unreachableServer('https://cs.acme.com'), message: UNREACHABLE_SERVER_ERROR.message },
     {
@@ -997,6 +1007,11 @@ suite('AuthService server choice', () => {
         throw authRpcError('auth/network', 'No route to host.');
       },
       message: 'No route to host.',
+    },
+    {
+      name: 'the result has null url',
+      check: () => ({ url: null, reachable: true, 'oauth-supported': true, error: null }),
+      message: 'Could not reach a CodeScene server at this address.',
     },
   ];
 
@@ -1025,6 +1040,7 @@ suite('AuthService server choice', () => {
     { name: 'signIn false', signIn: false, oauth: true, status: 'signed-out' as const },
     { name: 'a server without OAuth', signIn: true, oauth: false, status: 'signed-out' as const },
     { name: 'CS_ACCESS_TOKEN', signIn: true, oauth: true, status: 'signed-out-env-token-invalid' as const },
+    { name: 'configure returns signed-in', signIn: true, oauth: true, status: 'signed-in-setting-token-onprem' as const },
   ];
 
   for (const { name, signIn, oauth, status } of noBrowserCases) {
@@ -1032,9 +1048,15 @@ suite('AuthService server choice', () => {
       await startWith(() => reachableServer('https://cs.acme.com', oauth));
       harness.transport.respond('cs-ide/auth-configure', () => authStatusFixture(status));
       await harness.service.chooseServer('cs.acme.com', signIn);
+      await flushPromises();
+      const methods = harness.transport.methods();
+      const hasLogin = methods.includes('cs-ide/auth-login');
+      const expectedMethods = status === 'signed-in-setting-token-onprem'
+        ? ['cs-ide/auth-check-server', 'cs-ide/auth-configure', 'cs-ide/auth-list-accounts', 'cs-ide/projects-list']
+        : ['cs-ide/auth-check-server', 'cs-ide/auth-configure'];
       assert.deepStrictEqual(
-        { methods: harness.transport.methods(), writes: harness.settings.serverWrites, check: serverCheck() },
-        { methods: ['cs-ide/auth-check-server', 'cs-ide/auth-configure'], writes: ['https://cs.acme.com'], check: null }
+        { hasLogin, methods, writes: harness.settings.serverWrites, check: serverCheck() },
+        { hasLogin: false, methods: expectedMethods, writes: ['https://cs.acme.com'], check: null }
       );
     });
   }
@@ -1110,11 +1132,13 @@ suite('AuthService server choice', () => {
         methods: harness.transport.methods(),
         writes: harness.settings.serverWrites,
         check: serverCheck(),
+        events: harness.events,
       },
       {
         methods: ['cs-ide/auth-check-server', 'cs-ide/auth-configure'],
         writes: ['https://cs.acme.com'],
         check: { url: 'cs.acme.com', state: 'failed', error: UNREACHABLE_SERVER_ERROR },
+        events: [],
       }
     );
   });
@@ -1181,6 +1205,18 @@ suite('AuthService server choice', () => {
     assert.deepStrictEqual(
       { failed: (failed as { state: string }).state, check: serverCheck(), methods: harness.transport.methods() },
       { failed: 'failed', check: null, methods: ['cs-ide/auth-check-server'] }
+    );
+  });
+
+  test('a failed server check is cleared when settings change triggers refresh', async () => {
+    await startWith(() => unreachableServer('https://cs.acme.com'), { serverUrl: 'https://old.example.com' });
+    await harness.service.chooseServer('cs.acme.com', true);
+    const failed = serverCheck();
+    harness.settings.update({ serverUrl: 'https://fixed.example.com' });
+    await flushPromises();
+    assert.deepStrictEqual(
+      { failed: (failed as { state: string }).state, check: serverCheck() },
+      { failed: 'failed', check: null }
     );
   });
 });

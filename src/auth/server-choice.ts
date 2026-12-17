@@ -37,5 +37,5 @@ export function serverKind(url: string, status: AuthStatus | null): 'cloud' | 'o
 }
 
 export function startsBrowserSignIn(signIn: boolean, result: ServerCheckResult, status: AuthStatus | null): boolean {
-  return signIn && result['oauth-supported'] !== false && status?.['env-token-present'] !== true;
+  return signIn && result['oauth-supported'] !== false && status?.['env-token-present'] !== true && status?.state === 'signed-out';
 }

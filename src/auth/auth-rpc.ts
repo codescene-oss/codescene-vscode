@@ -24,7 +24,7 @@ export interface LoginStart {
 }
 
 export interface ServerCheckResult {
-  url: string;
+  url: string | null;
   reachable: boolean;
   'oauth-supported': boolean | null;
   error: AuthError | null;

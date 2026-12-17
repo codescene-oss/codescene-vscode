@@ -251,13 +251,15 @@ export class AuthService implements vscode.Disposable {
   }
 
   private async saveCheckedServer(checking: ServerCheck, result: ServerCheckResult, signIn: boolean): Promise<void> {
-    if (!result.reachable) {
-      this.logEvent(serverCheckFailed(result.error?.code));
-      return this.showServerCheck(failedServerCheck(checking.url, result));
+    if (!result.reachable || !result.url) {
+      const failed = failedServerCheck(checking.url, result);
+      this.logEvent(serverCheckFailed(failed.error?.code));
+      return this.showServerCheck(failed);
     }
     const configured = (await this.writeServerSetting(result.url)) && (await this.configure());
     if (this.snapshot.serverCheck !== checking) return;
     if (!configured) return this.showServerCheck(failedServerCheck(checking.url));
+    this.logEvent(serverChosen(serverKind(result.url, this.snapshot.status)));
     this.showServerCheck(null);
     if (startsBrowserSignIn(signIn, result, this.snapshot.status)) await this.signIn();
   }
@@ -269,7 +271,6 @@ export class AuthService implements vscode.Disposable {
       logOutputChannel.warn('[auth] saving the server setting failed');
       return false;
     }
-    this.logEvent(serverChosen(serverKind(url, this.snapshot.status)));
     return true;
   }
 
@@ -312,6 +313,7 @@ export class AuthService implements vscode.Disposable {
 
   private async refresh(): Promise<void> {
     if (this.enabled) {
+      if (this.snapshot.serverCheck?.state === 'failed') this.showServerCheck(null);
       await this.configure();
       return;
     }
