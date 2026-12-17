@@ -98,4 +98,13 @@ suite('withCwfAuth', () => {
     subscription.dispose();
     assert.strictEqual(calls, 2);
   });
+
+  test('the auth payload sent to the webview carries server-check', () => {
+    const payload = authPayloadFixture('auth-payload-linked-project');
+    setCwfAuth(payload);
+    const result = withCwfAuth(homeProps());
+    assert.ok('auth' in result, 'auth field is present');
+    assert.ok('server-check' in result.auth!, 'server-check field is present in auth payload');
+    assert.strictEqual(result.auth!['server-check'], null);
+  });
 });
