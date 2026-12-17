@@ -218,7 +218,7 @@ export class AuthService implements vscode.Disposable {
     const checking = checkingServer(url);
     this.showServerCheck(checking);
     const result = await checkServer(this.rpc, url);
-    if (this.snapshot.serverCheck === checking) await this.saveCheckedServer(url, result, signIn);
+    if (this.snapshot.serverCheck === checking) await this.saveCheckedServer(checking, result, signIn);
   }
 
   async useEnvServer(): Promise<void> {
@@ -250,16 +250,27 @@ export class AuthService implements vscode.Disposable {
     this.requestEmitter.dispose();
   }
 
-  private async saveCheckedServer(url: string, result: ServerCheckResult, signIn: boolean): Promise<void> {
+  private async saveCheckedServer(checking: ServerCheck, result: ServerCheckResult, signIn: boolean): Promise<void> {
     if (!result.reachable) {
       this.logEvent(serverCheckFailed(result.error?.code));
-      return this.showServerCheck(failedServerCheck(url, result));
+      return this.showServerCheck(failedServerCheck(checking.url, result));
     }
-    this.logEvent(serverChosen(serverKind(result.url, this.snapshot.status)));
-    await this.deps.settings.setServerUrl(result.url);
-    await this.configure();
+    const configured = (await this.writeServerSetting(result.url)) && (await this.configure());
+    if (this.snapshot.serverCheck !== checking) return;
+    if (!configured) return this.showServerCheck(failedServerCheck(checking.url));
     this.showServerCheck(null);
     if (startsBrowserSignIn(signIn, result, this.snapshot.status)) await this.signIn();
+  }
+
+  private async writeServerSetting(url: string): Promise<boolean> {
+    try {
+      await this.deps.settings.setServerUrl(url);
+    } catch {
+      logOutputChannel.warn('[auth] saving the server setting failed');
+      return false;
+    }
+    this.logEvent(serverChosen(serverKind(url, this.snapshot.status)));
+    return true;
   }
 
   private showServerCheck(serverCheck: ServerCheck | null): void {
@@ -311,14 +322,16 @@ export class AuthService implements vscode.Disposable {
     this.publish({ ...INACTIVE_SNAPSHOT, repo: this.snapshot.repo });
   }
 
-  private async configure(): Promise<void> {
+  private async configure(): Promise<boolean> {
     const seq = ++this.configureSeq;
     this.syncOnSignIn = true;
     try {
       const status = await this.rpc.configure(authConfiguration(this.deps.settings.read()));
       if (seq === this.configureSeq) this.applyStatus(status);
+      return true;
     } catch {
       logOutputChannel.warn('[auth] auth-configure failed; keeping the last status');
+      return false;
     }
   }
 

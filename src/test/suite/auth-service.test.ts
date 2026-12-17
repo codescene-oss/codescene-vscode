@@ -1067,6 +1067,82 @@ suite('AuthService server choice', () => {
     );
   });
 
+  function holdConfigure(): () => void {
+    let release: () => void = () => undefined;
+    let calls = 0;
+    harness.transport.respond('cs-ide/auth-configure', () => {
+      calls++;
+      if (calls > 1) return authStatusFixture('signed-out');
+      return new Promise((resolve) => (release = () => resolve(authStatusFixture('signed-out'))));
+    });
+    return () => release();
+  }
+
+  const interruptions = [
+    { name: 'cancelServerChange', interrupt: (h: Harness) => h.service.cancelServerChange() },
+    { name: 'useEnvServer', interrupt: (h: Harness) => h.service.useEnvServer() },
+  ];
+
+  for (const { name, interrupt } of interruptions) {
+    test(`${name} while the chosen server is being configured stops the sign-in`, async () => {
+      await startWith(() => reachableServer('https://cs.acme.com'));
+      const release = holdConfigure();
+      const choice = harness.service.chooseServer('cs.acme.com', true);
+      await flushPromises();
+      const interrupted = interrupt(harness);
+      release();
+      await Promise.all([choice, interrupted]);
+      assert.deepStrictEqual(
+        { login: harness.transport.methods().includes('cs-ide/auth-login'), check: serverCheck() },
+        { login: false, check: null }
+      );
+    });
+  }
+
+  test('chooseServer reports a failed check and does not sign in when auth-configure fails', async () => {
+    await startWith(() => reachableServer('https://cs.acme.com'));
+    harness.transport.respond('cs-ide/auth-configure', () => {
+      throw new Error('connection closed');
+    });
+    await harness.service.chooseServer('cs.acme.com', true);
+    assert.deepStrictEqual(
+      {
+        methods: harness.transport.methods(),
+        writes: harness.settings.serverWrites,
+        check: serverCheck(),
+      },
+      {
+        methods: ['cs-ide/auth-check-server', 'cs-ide/auth-configure'],
+        writes: ['https://cs.acme.com'],
+        check: { url: 'cs.acme.com', state: 'failed', error: UNREACHABLE_SERVER_ERROR },
+      }
+    );
+  });
+
+  test('chooseServer reports a failed check when the setting cannot be saved, and accepts the next choice', async () => {
+    await startWith(() => reachableServer('https://cs.acme.com'));
+    const setServerUrl = harness.settings.setServerUrl;
+    harness.settings.setServerUrl = async () => {
+      throw new Error('settings are read-only');
+    };
+    await harness.service.chooseServer('cs.acme.com', true);
+    const failed = { methods: harness.transport.methods(), check: serverCheck(), events: [...harness.events] };
+    harness.settings.setServerUrl = setServerUrl;
+    await harness.service.chooseServer('cs.acme.com', false);
+    assert.deepStrictEqual(
+      { failed, writes: harness.settings.serverWrites, check: serverCheck() },
+      {
+        failed: {
+          methods: ['cs-ide/auth-check-server'],
+          check: { url: 'cs.acme.com', state: 'failed', error: UNREACHABLE_SERVER_ERROR },
+          events: [],
+        },
+        writes: ['https://cs.acme.com'],
+        check: null,
+      }
+    );
+  });
+
   test('the debounced settings change after chooseServer does not cancel the login', async () => {
     let loginStarted = false;
     await startWith(() => reachableServer('https://cs.acme.com'));

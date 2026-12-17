@@ -28,8 +28,8 @@ export function checkingServer(url: string): ServerCheck {
   return { url, state: 'checking', error: null };
 }
 
-export function failedServerCheck(url: string, result: ServerCheckResult): ServerCheck {
-  return { url, state: 'failed', error: result.error ?? UNREACHABLE };
+export function failedServerCheck(url: string, result?: ServerCheckResult): ServerCheck {
+  return { url, state: 'failed', error: result?.error ?? UNREACHABLE };
 }
 
 export function serverKind(url: string, status: AuthStatus | null): 'cloud' | 'onprem' {
