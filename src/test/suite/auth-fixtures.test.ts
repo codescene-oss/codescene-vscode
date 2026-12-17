@@ -30,6 +30,21 @@ suite('auth contract fixtures', () => {
     );
   });
 
+  test('every server carries the Cloud URL and the CS_ONPREM_URL', () => {
+    assert.deepStrictEqual(
+      AUTH_STATUS_FIXTURES.filter((name) => {
+        const server = authStatusFixture(name).server;
+        return !server['cloud-url'] || server['env-url'] !== (server.source === 'env' ? server.url : null);
+      }),
+      [],
+    );
+  });
+
+  test('payload fixtures carry no server check', () => {
+    const payloads = (['auth-payload-account-pick', 'auth-payload-linked-project'] as const).map(authPayloadFixture);
+    assert.deepStrictEqual(payloads.map((payload) => payload['server-check']), [null, null]);
+  });
+
   test('auth view props accept the ide-auth flag and a payload fixture', () => {
     const props: AuthContextViewProps = {
       ideType: 'VSCode',

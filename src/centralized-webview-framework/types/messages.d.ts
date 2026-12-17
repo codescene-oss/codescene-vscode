@@ -104,6 +104,9 @@ export type MessageToIDEType =
   | { messageType: 'auth-set-access-token'; payload: { token: string } }
   | { messageType: 'auth-remove-access-token' }
   | { messageType: 'auth-open-server-setting' }
+  | { messageType: 'auth-choose-server'; payload: { url: string; signIn: boolean } }
+  | { messageType: 'auth-use-env-server' }
+  | { messageType: 'auth-cancel-server-change' }
   | { messageType: 'auth-open-pat-page' }
   | { messageType: 'goal-work-session-start'; payload: { goalId: number } }
   | AiPromptMessage

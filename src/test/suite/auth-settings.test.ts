@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import * as vscode from 'vscode';
-import { authConfiguration, readAuthSettings, writeAccessToken } from '../../auth/auth-settings';
+import { authConfiguration, readAuthSettings, writeAccessToken, writeServerUrl } from '../../auth/auth-settings';
 import { mockConfiguration, restoreDefaultConfiguration } from '../setup';
 
 suite('authConfiguration', () => {
@@ -90,6 +90,63 @@ suite('writeAccessToken', () => {
     test(name, async () => {
       stubConfig(workspaceValue);
       await writeAccessToken(token);
+      assert.deepStrictEqual(updates, expected);
+    });
+  }
+});
+
+suite('writeServerUrl', () => {
+  const updates: Array<{ key: string; value: unknown; target: unknown }> = [];
+
+  function stubConfig(workspaceValue?: string) {
+    updates.length = 0;
+    (vscode.workspace as any).getConfiguration = () => ({
+      get: () => undefined,
+      has: () => true,
+      inspect: () => ({ workspaceValue }),
+      update: (key: string, value: unknown, target: unknown) => {
+        updates.push({ key, value, target });
+        return Promise.resolve();
+      },
+    });
+  }
+
+  teardown(() => restoreDefaultConfiguration());
+
+  const cases = [
+    {
+      name: 'writeServerUrl updates the Global value when no Workspace value exists',
+      workspaceValue: undefined,
+      url: ' https://cs.acme.com ',
+      expected: [{ key: 'serverUrl', value: 'https://cs.acme.com', target: vscode.ConfigurationTarget.Global }],
+    },
+    {
+      name: 'writeServerUrl updates the Workspace value when one exists',
+      workspaceValue: 'https://old.acme.com',
+      url: 'https://cs.acme.com',
+      expected: [{ key: 'serverUrl', value: 'https://cs.acme.com', target: vscode.ConfigurationTarget.Workspace }],
+    },
+    {
+      name: 'writeServerUrl clears the Workspace and Global values',
+      workspaceValue: 'https://old.acme.com',
+      url: undefined,
+      expected: [
+        { key: 'serverUrl', value: undefined, target: vscode.ConfigurationTarget.Workspace },
+        { key: 'serverUrl', value: undefined, target: vscode.ConfigurationTarget.Global },
+      ],
+    },
+    {
+      name: 'writeServerUrl clears only the Global value without a Workspace value',
+      workspaceValue: undefined,
+      url: undefined,
+      expected: [{ key: 'serverUrl', value: undefined, target: vscode.ConfigurationTarget.Global }],
+    },
+  ];
+
+  for (const { name, workspaceValue, url, expected } of cases) {
+    test(name, async () => {
+      stubConfig(workspaceValue);
+      await writeServerUrl(url);
       assert.deepStrictEqual(updates, expected);
     });
   }

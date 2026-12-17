@@ -20,6 +20,8 @@ export type AuthServer = {
   onprem: boolean;
   source: 'setting' | 'env' | 'default';
   'pat-url': string;
+  'cloud-url': string;
+  'env-url': string | null;
 };
 
 export type AuthStatus = {
@@ -51,6 +53,13 @@ export type AuthPayload = {
   projects: Project[] | null;
   repo: { path: string; name: string } | null;
   'linked-project': Project | null;
+  'server-check': ServerCheck | null;
+};
+
+export type ServerCheck = {
+  url: string;
+  state: 'checking' | 'failed';
+  error: AuthError | null;
 };
 
 export type AuthStep = 'summary' | 'resolving' | 'pick-account' | 'pick-project';

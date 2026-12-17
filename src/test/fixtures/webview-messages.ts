@@ -46,6 +46,9 @@ export const authMessageSamples: AuthMessage[] = [
   { messageType: 'auth-remove-access-token' },
   { messageType: 'auth-open-server-setting' },
   { messageType: 'auth-open-pat-page' },
+  { messageType: 'auth-choose-server', payload: { url: 'codescene.acme.internal', signIn: true } },
+  { messageType: 'auth-use-env-server' },
+  { messageType: 'auth-cancel-server-change' },
 ];
 
 export const objectivesMessageSamples: MessageToIDEType[] = [

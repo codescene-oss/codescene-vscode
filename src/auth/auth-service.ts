@@ -1,6 +1,6 @@
 import vscode from 'vscode';
 import { isDeepStrictEqual } from 'util';
-import type { AuthStatus } from '../centralized-webview-framework/types/auth';
+import type { AuthStatus, ServerCheck } from '../centralized-webview-framework/types/auth';
 import type { ServerMetadata } from '../devtools-api/ide-server-client';
 import { logOutputChannel } from '../log';
 import {
@@ -13,10 +13,18 @@ import {
 } from './account-data';
 import { IDLE_FLOW, nextStep, type FlowState } from './auth-flow';
 import { accountDataKey, INACTIVE_SNAPSHOT, type AuthRepo, type AuthSnapshot } from './auth-payload';
-import { authErrorCode, AuthRpc, isMethodNotFound } from './auth-rpc';
+import { authErrorCode, AuthRpc, isMethodNotFound, type ServerCheckResult } from './auth-rpc';
 import { authConfiguration, type AuthSettings } from './auth-settings';
-import { reauthorizeFailed, signInFailed, signInOutcome, type AuthTelemetryEvent } from './auth-telemetry';
+import {
+  reauthorizeFailed,
+  serverCheckFailed,
+  serverChosen,
+  signInFailed,
+  signInOutcome,
+  type AuthTelemetryEvent,
+} from './auth-telemetry';
 import type { AuthTransport } from './auth-transport';
+import { checkingServer, checkServer, failedServerCheck, serverKind, startsBrowserSignIn } from './server-choice';
 
 export const AUTH_CAPABILITY = 'auth-v1';
 
@@ -205,6 +213,24 @@ export class AuthService implements vscode.Disposable {
     this.deps.logUsage('auth-pat-removed');
   }
 
+  async chooseServer(url: string, signIn: boolean): Promise<void> {
+    if (!this.enabled || this.snapshot.serverCheck?.state === 'checking') return;
+    const checking = checkingServer(url);
+    this.showServerCheck(checking);
+    const result = await checkServer(this.rpc, url);
+    if (this.snapshot.serverCheck === checking) await this.saveCheckedServer(url, result, signIn);
+  }
+
+  async useEnvServer(): Promise<void> {
+    this.showServerCheck(null);
+    await this.deps.settings.setServerUrl(undefined);
+    await this.refresh();
+  }
+
+  cancelServerChange(): void {
+    this.showServerCheck(null);
+  }
+
   async setRepo(repo: AuthRepo | null): Promise<void> {
     if (isDeepStrictEqual(repo, this.snapshot.repo)) return;
     const seq = ++this.repoSeq;
@@ -222,6 +248,22 @@ export class AuthService implements vscode.Disposable {
     this.disposables.forEach((disposable) => disposable.dispose());
     this.emitter.dispose();
     this.requestEmitter.dispose();
+  }
+
+  private async saveCheckedServer(url: string, result: ServerCheckResult, signIn: boolean): Promise<void> {
+    if (!result.reachable) {
+      this.logEvent(serverCheckFailed(result.error?.code));
+      return this.showServerCheck(failedServerCheck(url, result));
+    }
+    this.logEvent(serverChosen(serverKind(result.url, this.snapshot.status)));
+    await this.deps.settings.setServerUrl(result.url);
+    await this.configure();
+    this.showServerCheck(null);
+    if (startsBrowserSignIn(signIn, result, this.snapshot.status)) await this.signIn();
+  }
+
+  private showServerCheck(serverCheck: ServerCheck | null): void {
+    this.publish({ ...this.snapshot, serverCheck });
   }
 
   private async lookUpRepo(repo: AuthRepo | null): Promise<void> {

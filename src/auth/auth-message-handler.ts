@@ -18,6 +18,9 @@ export const AUTH_MESSAGE_TYPES = [
   'auth-open-server-setting',
   'auth-open-pat-page',
   'auth-reauthorize',
+  'auth-choose-server',
+  'auth-use-env-server',
+  'auth-cancel-server-change',
 ] as const;
 
 type AuthMessageType = (typeof AUTH_MESSAGE_TYPES)[number];
@@ -40,6 +43,9 @@ export type AuthActions = Pick<
   | 'setAccessToken'
   | 'removeAccessToken'
   | 'reauthorize'
+  | 'chooseServer'
+  | 'useEnvServer'
+  | 'cancelServerChange'
 >;
 
 export interface AuthMessageTarget {
@@ -72,6 +78,9 @@ function handlers(actions: AuthActions, target: AuthMessageTarget): Handlers {
     'auth-open-server-setting': () => target.openServerSetting(),
     'auth-open-pat-page': () => openPatPage(actions, target),
     'auth-reauthorize': () => actions.reauthorize(),
+    'auth-choose-server': (message) => actions.chooseServer(message.payload.url, message.payload.signIn),
+    'auth-use-env-server': () => actions.useEnvServer(),
+    'auth-cancel-server-change': () => actions.cancelServerChange(),
   };
 }
 

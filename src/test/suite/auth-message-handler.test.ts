@@ -32,6 +32,9 @@ function recorder(status: AuthStatus | null = authStatusFixture('signed-in-setti
     setAccessToken: record('setAccessToken'),
     removeAccessToken: record('removeAccessToken'),
     reauthorize: record('reauthorize'),
+    chooseServer: record('chooseServer'),
+    useEnvServer: record('useEnvServer'),
+    cancelServerChange: record('cancelServerChange'),
   };
   const target: AuthMessageTarget = {
     openServerSetting: record('openServerSetting'),
@@ -62,6 +65,12 @@ suite('handleAuthMessage', () => {
       expected: ['openExternal', 'https://codescene.acme.internal/configuration/user/token'],
     },
     { message: { messageType: 'auth-reauthorize' }, expected: ['reauthorize'] },
+    {
+      message: { messageType: 'auth-choose-server', payload: { url: 'cs.acme.com', signIn: true } },
+      expected: ['chooseServer', 'cs.acme.com', true],
+    },
+    { message: { messageType: 'auth-use-env-server' }, expected: ['useEnvServer'] },
+    { message: { messageType: 'auth-cancel-server-change' }, expected: ['cancelServerChange'] },
   ];
 
   for (const { message, expected } of cases) {

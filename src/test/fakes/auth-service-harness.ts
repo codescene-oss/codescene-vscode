@@ -15,6 +15,7 @@ export interface Harness {
 export interface HarnessOptions {
   capabilities?: string[];
   accessToken?: string;
+  serverUrl?: string;
   routing?: AuthServiceDeps['routing'];
   openExternal?: (url: string) => Thenable<unknown>;
 }
@@ -30,7 +31,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
       throw Object.assign(new Error('Method not found'), { code: -32601 });
     });
   const settings = new FakeAuthSettings({
-    serverUrl: '',
+    serverUrl: options.serverUrl ?? '',
     accessToken: options.accessToken ?? '',
   });
   const events: Harness['events'] = [];

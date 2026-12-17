@@ -12,7 +12,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { Event } from 'vscode';
 import type { Account, AuthErrorCode, AuthStatus, Project, ProjectCandidate } from '../../centralized-webview-framework/types/auth';
-import { AuthRpc, authErrorCode, isMethodNotFound, LoginStart, ProjectLink } from '../../auth/auth-rpc';
+import { AuthRpc, authErrorCode, isMethodNotFound, LoginStart, ProjectLink, ServerCheckResult } from '../../auth/auth-rpc';
 import { ChangeDetail, Delta, FunctionFinding, Function as DeltaFunction } from '../../devtools-api/delta-model';
 import { CsIdeServerClient, DeltaResult, ReviewFailed, ReviewResult, ServerMetadata } from '../../devtools-api/ide-server-client';
 import { CodeHealthRulesError, CodeSmell, Function as ReviewFunction, Range, Review } from '../../devtools-api/review-model';
@@ -100,7 +100,14 @@ const authStatusFields = declared<AuthStatus>({
   state: true,
   'credential-source': true,
   'env-token-present': true,
-  server: declared<AuthStatus['server']>({ url: true, onprem: true, source: true, 'pat-url': true }),
+  server: declared<AuthStatus['server']>({
+    url: true,
+    onprem: true,
+    source: true,
+    'pat-url': true,
+    'cloud-url': true,
+    'env-url': true,
+  }),
   'oauth-supported': true,
   user: declared<Declared<AuthStatus['user']>>({ id: true, name: true }),
   account: declared<Declared<AuthStatus['account']>>({ id: true, name: true }),
@@ -113,6 +120,12 @@ const authStatusFields = declared<AuthStatus>({
 const accountFields = declared<Account>({ id: true, name: true, 'signed-in-locally': true });
 const projectFields = declared<Project>({ id: true, name: true });
 const loginStartFields = declared<LoginStart>({ 'login-id': true, 'authorize-url': true });
+const serverCheckFields = declared<ServerCheckResult>({
+  url: true,
+  reachable: true,
+  'oauth-supported': true,
+  error: declared<Declared<ServerCheckResult['error']>>({ code: true, message: true }),
+});
 const projectCandidateFields = declared<ProjectCandidate>({ id: true, name: true, 'account-id': true });
 const projectLinkFields = declared<ProjectLink>({
   project: projectFields,
@@ -320,6 +333,13 @@ const cases: InboundCase[] = [
     root: 'login-pending',
     replay: entityOfRequest('cs-ide/auth-login', ({ auth }) => auth.login()),
     declared: loginStartFields,
+  },
+  {
+    method: 'cs-ide/auth-check-server',
+    side: 'result',
+    root: 'check-server-result',
+    replay: entityOfRequest('cs-ide/auth-check-server', ({ auth }) => auth.checkServer('codescene.example.invalid')),
+    declared: serverCheckFields,
   },
   {
     method: 'cs-ide/auth-list-accounts',

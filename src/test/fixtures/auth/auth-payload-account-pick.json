@@ -3,7 +3,7 @@
     "state": "signed-in",
     "credential-source": "oauth",
     "env-token-present": false,
-    "server": { "url": "https://codescene.io", "onprem": false, "source": "default", "pat-url": "https://codescene.io/users/me/pat" },
+    "server": { "url": "https://codescene.io", "onprem": false, "source": "default", "pat-url": "https://codescene.io/users/me/pat", "cloud-url": "https://codescene.io", "env-url": null },
     "oauth-supported": true,
     "user": { "id": "1234", "name": "Ada Lovelace" },
     "account": { "id": "42", "name": "Acme Corp" },
@@ -21,5 +21,6 @@
     { "id": "102", "name": "acme-frontend" }
   ],
   "repo": { "path": "C:\\git\\acme-backend", "name": "acme-backend" },
-  "linked-project": null
+  "linked-project": null,
+  "server-check": null
 }

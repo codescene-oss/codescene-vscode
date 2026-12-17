@@ -2,7 +2,7 @@
   "state": "signed-out",
   "credential-source": null,
   "env-token-present": false,
-  "server": { "url": "https://codescene.io", "onprem": false, "source": "default", "pat-url": "https://codescene.io/users/me/pat" },
+  "server": { "url": "https://codescene.io", "onprem": false, "source": "default", "pat-url": "https://codescene.io/users/me/pat", "cloud-url": "https://codescene.io", "env-url": null },
   "oauth-supported": null,
   "user": null,
   "account": null,

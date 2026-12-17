@@ -11,6 +11,14 @@ export function signInFailed(code: AuthErrorCode | undefined): AuthTelemetryEven
   return { name: 'auth-sign-in-failed', data: { 'error-code': code ?? 'unknown' } };
 }
 
+export function serverChosen(kind: 'cloud' | 'onprem'): AuthTelemetryEvent {
+  return { name: 'auth-server-chosen', data: { kind } };
+}
+
+export function serverCheckFailed(code: AuthErrorCode | undefined): AuthTelemetryEvent {
+  return { name: 'auth-server-check-failed', data: { 'error-code': code ?? 'unknown' } };
+}
+
 export function reauthorizeFailed(code: AuthErrorCode | undefined): AuthTelemetryEvent {
   return { name: 'auth-reauthorize-failed', data: { 'error-code': code ?? 'unknown' } };
 }

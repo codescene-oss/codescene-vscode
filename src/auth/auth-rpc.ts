@@ -1,5 +1,6 @@
 import type {
   Account,
+  AuthError,
   AuthErrorCode,
   AuthStatus,
   Project,
@@ -22,6 +23,13 @@ export interface LoginStart {
   'authorize-url': string;
 }
 
+export interface ServerCheckResult {
+  url: string;
+  reachable: boolean;
+  'oauth-supported': boolean | null;
+  error: AuthError | null;
+}
+
 export interface ProjectLink {
   project: Project | null;
   source?: ProjectSource;
@@ -34,6 +42,10 @@ export class AuthRpc {
 
   configure(configuration: AuthConfiguration): Promise<AuthStatus> {
     return this.transport.request('cs-ide/auth-configure', configuration);
+  }
+
+  checkServer(url: string): Promise<ServerCheckResult> {
+    return this.transport.request('cs-ide/auth-check-server', { url });
   }
 
   status(): Promise<AuthStatus> {

@@ -2,7 +2,7 @@
   "state": "signed-out",
   "credential-source": null,
   "env-token-present": false,
-  "server": { "url": "https://codescene.legacy.internal", "onprem": true, "source": "env", "pat-url": "https://codescene.legacy.internal/configuration/user/token" },
+  "server": { "url": "https://codescene.legacy.internal", "onprem": true, "source": "env", "pat-url": "https://codescene.legacy.internal/configuration/user/token", "cloud-url": "https://codescene.io", "env-url": "https://codescene.legacy.internal" },
   "oauth-supported": false,
   "user": null,
   "account": null,
