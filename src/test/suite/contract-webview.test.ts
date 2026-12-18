@@ -256,10 +256,10 @@ schemaSuite('Contract webview payloads Test Suite', () => {
       assertPayloadClosed(message.payload, (copy) => copy.auth.status);
     });
 
-    test('the objectives payload with the goal fix flag validates and is closed', () => {
+    test('the objectives payload with the objectives flag validates and is closed', () => {
       setCwfObjectives(fixture('objectives-snapshot', 'full', 'entity'));
       const message = updateRendererMessage(homePayload());
-      assert.ok((message.payload as any).featureFlags.includes('ide-goal-fix'));
+      assert.ok((message.payload as any).featureFlags.includes('ide-objectives'));
       assertPayloadClosed(message.payload, (copy) => copy.objectives);
     });
   });

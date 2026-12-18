@@ -166,12 +166,9 @@ suite('Objectives feature work sessions', () => {
   });
 });
 
-suite('Objectives feature fix goal', () => {
+suite('Objectives feature goal resolution', () => {
   let transport: FakeObjectivesTransport;
   let feature: ObjectivesFeature;
-  let executed: Array<{ command: string; args: unknown[] }>;
-  let originalExecute: typeof vscode.commands.executeCommand;
-  let originalOpenTextDocument: typeof vscode.workspace.openTextDocument;
 
   const path = 'src/orders.js';
 
@@ -201,22 +198,9 @@ suite('Objectives feature fix goal', () => {
     return snapshot;
   }
 
-  setup(() => {
-    executed = [];
-    originalExecute = vscode.commands.executeCommand;
-    originalOpenTextDocument = vscode.workspace.openTextDocument;
-    (vscode.commands as any).executeCommand = (command: string, ...args: unknown[]) => {
-      executed.push({ command, args });
-      return Promise.resolve(undefined);
-    };
-    (vscode.workspace as any).openTextDocument = () => Promise.resolve({});
-  });
-
   teardown(() => {
     feature?.disposables.forEach((disposable) => disposable.dispose());
     setCwfObjectives(undefined);
-    (vscode.commands as any).executeCommand = originalExecute;
-    (vscode.workspace as any).openTextDocument = originalOpenTextDocument;
   });
 
   async function activate(): Promise<void> {
@@ -234,12 +218,6 @@ suite('Objectives feature fix goal', () => {
     const resolved = defaultAiPromptDeps.resolveGoal(GOAL_ID, path);
     assert.ok(typeof resolved !== 'string', String(resolved));
     assert.strictEqual(resolved.target.repoRoot, REPO);
-  });
-
-  test('a fix-goal webview message runs no command', async () => {
-    await activate();
-    await handleCWFMessage({} as any, { messageType: 'fix-goal', payload: { goalId: GOAL_ID, path } });
-    assert.strictEqual(executed.length, 0);
   });
 
   test('publishes the loading state to the home payload until the snapshot arrives', async () => {

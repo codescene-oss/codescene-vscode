@@ -21,8 +21,8 @@ export interface FindingGoalTarget extends GoalFile {
   finding: GoalFinding;
 }
 
-export type FixGoalTarget = ScoreGoalTarget | FindingGoalTarget;
+export type GoalTarget = ScoreGoalTarget | FindingGoalTarget;
 
-export function isFindingGoal(goal: FixGoalTarget): goal is FindingGoalTarget {
+export function isFindingGoal(goal: GoalTarget): goal is FindingGoalTarget {
   return 'finding' in goal;
 }

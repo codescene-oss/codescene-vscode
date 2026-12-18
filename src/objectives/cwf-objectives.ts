@@ -4,7 +4,6 @@ import type { FeatureFlags } from '../centralized-webview-framework/types/cwf-fe
 import type { ObjectivesSnapshot } from '../centralized-webview-framework/types/objectives';
 
 export const IDE_OBJECTIVES_FLAG: FeatureFlags = 'ide-objectives';
-export const IDE_GOAL_FIX_FLAG: FeatureFlags = 'ide-goal-fix';
 export const GOAL_WORK_SESSIONS_FLAG: FeatureFlags = 'goal-work-sessions';
 
 let currentSnapshot: ObjectivesSnapshot | undefined;
@@ -23,7 +22,7 @@ export function setCwfObjectives(snapshot: ObjectivesSnapshot | undefined, opts?
 
 export function withCwfObjectives<T extends ObjectivesField & { featureFlags?: FeatureFlags[] }>(props: T): T {
   if (!currentSnapshot && !loading) return props;
-  const flags = [IDE_OBJECTIVES_FLAG, IDE_GOAL_FIX_FLAG];
+  const flags = [IDE_OBJECTIVES_FLAG];
   if (workSessionsEnabled) {
     flags.push(GOAL_WORK_SESSIONS_FLAG);
   }

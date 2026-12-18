@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import type { ObjectivesSnapshot, LocalFileResult, ObjectiveRecommendation } from '../../centralized-webview-framework/types/objectives';
-import { resolveFixGoalTarget } from '../../objectives/fix-goal-messages';
+import { resolveGoalTarget } from '../../objectives/goal-prompt-target';
 import { fixture } from '../contract/contract';
 
 const full = () => {
@@ -22,9 +22,9 @@ const withFile = (over: Partial<LocalFileResult>) => {
   return s;
 };
 
-suite('Fix goal messages Test Suite', () => {
-  test('resolveFixGoalTarget takes target, baseline and operator from the file of the goal', () => {
-    assert.deepStrictEqual(resolveFixGoalTarget(full(), 2, 'src/orders.js'), {
+suite('Goal prompt target Test Suite', () => {
+  test('resolveGoalTarget takes target, baseline and operator from the file of the goal', () => {
+    assert.deepStrictEqual(resolveGoalTarget(full(), 2, 'src/orders.js'), {
       goalId: 2,
       metricId: full().objectives[0]['metric-id'],
       operator: 'greater-than-or-equal',
@@ -79,12 +79,12 @@ suite('Fix goal messages Test Suite', () => {
       reason: 'no-scores',
     },
   ]) {
-    test(`resolveFixGoalTarget rejects: ${c.name}`, () =>
-      assert.strictEqual(resolveFixGoalTarget(c.snapshot, c.goalId, c.path), c.reason));
+    test(`resolveGoalTarget rejects: ${c.name}`, () =>
+      assert.strictEqual(resolveGoalTarget(c.snapshot, c.goalId, c.path), c.reason));
   }
 
-  test('resolveFixGoalTarget takes the finding of a recommendation Goal: its function, issues and line', () => {
-    assert.deepStrictEqual(resolveFixGoalTarget(recommendation({ target: 'orders:18' }), 2, 'src/orders.js'), {
+  test('resolveGoalTarget takes the finding of a recommendation Goal: its function, issues and line', () => {
+    assert.deepStrictEqual(resolveGoalTarget(recommendation({ target: 'orders:18' }), 2, 'src/orders.js'), {
       goalId: 2,
       repoRoot: '/work/fake-repo',
       path: 'src/orders.js',
@@ -92,8 +92,8 @@ suite('Fix goal messages Test Suite', () => {
     });
   });
 
-  test('resolveFixGoalTarget leaves out the function of a file-scope recommendation Goal', () => {
-    const target = resolveFixGoalTarget(recommendation({ scope: 'file', target: 'src/orders.js' }, { line: 1 }), 2, 'src/orders.js');
+  test('resolveGoalTarget leaves out the function of a file-scope recommendation Goal', () => {
+    const target = resolveGoalTarget(recommendation({ scope: 'file', target: 'src/orders.js' }, { line: 1 }), 2, 'src/orders.js');
     assert.deepStrictEqual(target, {
       goalId: 2,
       repoRoot: '/work/fake-repo',
@@ -108,9 +108,9 @@ suite('Fix goal messages Test Suite', () => {
     { name: 'no recommendation', snapshot: recommendation({}, {}), reason: 'no-finding', strip: true },
     { name: 'no issues', snapshot: recommendation({ evidence: evidence([]) }), reason: 'no-finding' },
   ]) {
-    test(`resolveFixGoalTarget rejects a recommendation Goal: ${c.name}`, () => {
+    test(`resolveGoalTarget rejects a recommendation Goal: ${c.name}`, () => {
       if (c.strip) delete c.snapshot.objectives[0].subject.recommendation;
-      assert.strictEqual(resolveFixGoalTarget(c.snapshot, 2, 'src/orders.js'), c.reason);
+      assert.strictEqual(resolveGoalTarget(c.snapshot, 2, 'src/orders.js'), c.reason);
     });
   }
 });

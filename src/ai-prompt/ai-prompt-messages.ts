@@ -1,7 +1,7 @@
 import * as path from 'path';
 import type { AiPromptMessage, AiPromptPayload, AiPromptTarget } from '../centralized-webview-framework/types/messages';
 import type { Review } from '../devtools-api/review-model';
-import type { GoalPromptTarget } from '../objectives/fix-goal-messages';
+import type { GoalPromptTarget } from '../objectives/goal-prompt-target';
 import { isFindingGoal } from '../objectives/goal-target';
 import { buildPrompt, dedupeSmells, hasText, PromptFunction, PromptInput, PromptSmell, withGuidance } from './prompt-builder';
 
