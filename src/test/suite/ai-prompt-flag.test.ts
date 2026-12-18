@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import type { HomeContextViewProps } from '../../centralized-webview-framework/types';
-import { isAuthenticated, withAiPrompt } from '../../ai-prompt/ai-prompt-flag';
+import { aiPromptSettingEnabled, isAuthenticated, withAiPrompt } from '../../ai-prompt/ai-prompt-flag';
+import { mockConfiguration, restoreDefaultConfiguration } from '../setup';
 
 suite('AI prompt flag', () => {
   const homeProps = (): HomeContextViewProps => ({
@@ -9,6 +10,8 @@ suite('AI prompt flag', () => {
     featureFlags: ['onboarding'],
     data: { fileDeltaData: [] },
   });
+
+  teardown(() => restoreDefaultConfiguration());
 
   [
     { what: 'signed in with the sign-in flow', signedIn: true, token: '', expected: true },
@@ -25,5 +28,21 @@ suite('AI prompt flag', () => {
     assert.deepStrictEqual(withAiPrompt(homeProps(), true).featureFlags, ['onboarding', 'ai-prompt']);
     const props = homeProps();
     assert.strictEqual(withAiPrompt(props, false), props);
+  });
+
+  [
+    { what: 'unset', config: {}, expected: true },
+    { what: 'on', config: { 'aiPrompt.enabled': true }, expected: true },
+    { what: 'off', config: { 'aiPrompt.enabled': false }, expected: false },
+  ].forEach(({ what, config, expected }) => {
+    test(`setting enabled when ${what}: ${expected}`, () => {
+      mockConfiguration('codescene', config);
+      assert.strictEqual(aiPromptSettingEnabled(), expected);
+    });
+  });
+
+  test('omits the ai-prompt flag when the setting is off, even when signed in', () => {
+    mockConfiguration('codescene', { 'aiPrompt.enabled': false, authToken: 'pat' });
+    assert.deepStrictEqual(withAiPrompt(homeProps()).featureFlags, ['onboarding']);
   });
 });

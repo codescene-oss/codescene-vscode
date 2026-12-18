@@ -11,6 +11,7 @@ import Telemetry from '../../../telemetry';
 import { getExtensionSettingsFilter } from '../../../extension-id';
 import { recordLinkClick } from '../../../centralized-webview-framework/link-telemetry';
 import { handleAiPrompt, isAiPromptMessage } from '../../../ai-prompt';
+import { onDidChangeAiPromptSetting } from '../../../ai-prompt/ai-prompt-flag';
 
 export type CodeSceneTabPanelState = InteractiveDocsParams & {
   isStale?: boolean;
@@ -48,7 +49,10 @@ export class CodeSceneCWFDocsTabPanel implements Disposable {
     this.webViewPanelDisposable = this.webViewPanel.onDidDispose(() => this.dispose());
     this.webViewPanel.webview.onDidReceiveMessage(this.handleMessages, this, this.disposables);
 
-    this.disposables.push(onDidChangeCwfAuth(() => this.refresh()));
+    this.disposables.push(
+      onDidChangeCwfAuth(() => this.refresh()),
+      onDidChangeAiPromptSetting(() => this.refresh())
+    );
     vscode.workspace.onDidCloseTextDocument(
       (e) => {
         const closedThisDoc = this.state?.document === e;
