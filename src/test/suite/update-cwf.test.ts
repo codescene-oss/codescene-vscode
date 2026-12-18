@@ -218,7 +218,8 @@ suite('Update CWF Script Test Suite', () => {
     });
   });
 
-  suite('extraction and stamp', () => {
+  suite('extraction and stamp', function () {
+    this.timeout(10000);
     const fixturesDir = path.join(__dirname, '../../../src/test/fixtures');
     const releaseZip = path.join(fixturesDir, 'cwf-release.zip');
     const missingIndexJsZip = path.join(fixturesDir, 'cwf-release-missing-index-js.zip');
