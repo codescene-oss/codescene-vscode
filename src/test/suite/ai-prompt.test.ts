@@ -56,6 +56,7 @@ suite('AI prompt Test Suite', () => {
   let chatAvailable: boolean;
   let chatTarget: ChatTarget;
   let chats: string[];
+  let chatTargets: string[];
   let copies: string[];
   let notices: string[];
   let usage: [string, Record<string, unknown>][];
@@ -66,6 +67,7 @@ suite('AI prompt Test Suite', () => {
     chatAvailable = true;
     chatTarget = 'auto';
     chats = [];
+    chatTargets = [];
     copies = [];
     notices = [];
     usage = [];
@@ -75,8 +77,9 @@ suite('AI prompt Test Suite', () => {
       relativePath: (fsPath) => path.relative(repoRoot, fsPath).split(path.sep).join('/'),
       instructions: () => Promise.resolve({ repo: 'Follow CONTRIBUTING.md.', personal: 'Explain each step.' }),
       chatTarget: () => chatTarget,
-      openChat: (prompt) => {
+      openChat: (prompt, target) => {
         chats.push(prompt);
+        chatTargets.push(target);
         return Promise.resolve(chatAvailable);
       },
       copy: (prompt) => {
@@ -210,6 +213,13 @@ suite('AI prompt Test Suite', () => {
       assert.deepStrictEqual(usage, [c.event]);
       validate('telemetry-events.json', usage[0][0], usage[0][1]);
     });
+  });
+
+  test('open-ai-chat passes the chosen chat to the chat opener', async () => {
+    chatTarget = 'claude-code';
+    await handleAiPromptMessage(message('open-ai-chat'), deps);
+    assert.deepStrictEqual(chatTargets, ['claude-code']);
+    assert.deepStrictEqual(usage, [['ai-prompt-sent-to-chat', sent]]);
   });
 
   test('blank custom instructions count as none in the telemetry', async () => {
