@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import vscode from 'vscode';
-import { defaultAiPromptDeps, handleAiPrompt, openInAiChat } from '../../ai-prompt/index';
+import { CLAUDE_CODE_OPEN_COMMAND, COPILOT_CHAT_EXTENSION_ID, defaultAiPromptDeps, handleAiPrompt, openInAiChat } from '../../ai-prompt/index';
 import { MAX_INSTRUCTIONS_LENGTH } from '../../ai-prompt/instructions';
 import type { AiPromptDeps } from '../../ai-prompt/ai-prompt-messages';
 import { assertLogContains, mockConfiguration, resetCapturedLogs, restoreDefaultConfiguration } from '../setup';
@@ -21,7 +21,9 @@ suite('AI prompt VS Code glue Test Suite', () => {
   let executed: unknown[][];
   let available: string[];
   let files: Record<string, string>;
+  let installed: string[];
   const original = {
+    getExtension: stub.extensions.getExtension,
     executeCommand: stub.commands.executeCommand,
     getCommands: stub.commands.getCommands,
     getWorkspaceFolder: stub.workspace.getWorkspaceFolder,
@@ -32,7 +34,9 @@ suite('AI prompt VS Code glue Test Suite', () => {
     executed = [];
     available = ['workbench.action.chat.open', 'workbench.action.chat.newChat'];
     files = {};
+    installed = [COPILOT_CHAT_EXTENSION_ID];
     resetCapturedLogs();
+    stub.extensions.getExtension = (id: string) => (installed.includes(id) ? { id } : original.getExtension(id));
     stub.commands.getCommands = () => Promise.resolve(available);
     stub.commands.executeCommand = (...args: unknown[]) => {
       executed.push(args);
@@ -47,6 +51,7 @@ suite('AI prompt VS Code glue Test Suite', () => {
   });
 
   teardown(() => {
+    stub.extensions.getExtension = original.getExtension;
     stub.commands.executeCommand = original.executeCommand;
     stub.commands.getCommands = original.getCommands;
     stub.workspace.getWorkspaceFolder = original.getWorkspaceFolder;
@@ -89,6 +94,67 @@ suite('AI prompt VS Code glue Test Suite', () => {
     });
   });
 
+  suite('openInAiChat with Claude Code', () => {
+    const copilotCommands = ['workbench.action.chat.open', 'workbench.action.chat.newChat'];
+    const claudeCode = [CLAUDE_CODE_OPEN_COMMAND, { prompt: 'Fix it' }];
+
+    setup(() => {
+      available = [...copilotCommands, CLAUDE_CODE_OPEN_COMMAND];
+    });
+
+    test('opens Claude Code in the side bar with the prompt typed in but not sent', async () => {
+      assert.strictEqual(await openInAiChat('Fix it', 'claude-code'), true);
+      assert.deepStrictEqual(executed, [claudeCode]);
+    });
+
+    test('auto prefers Copilot Chat when it is installed', async () => {
+      assert.strictEqual(await openInAiChat('Fix it', 'auto'), true);
+      assert.strictEqual(executed[0][0], 'workbench.action.chat.open');
+      assert.ok(!executed.some((args) => args[0] === CLAUDE_CODE_OPEN_COMMAND));
+    });
+
+    test('auto opens Claude Code when Copilot Chat is not installed', async () => {
+      installed = [];
+      assert.strictEqual(await openInAiChat('Fix it', 'auto'), true);
+      assert.deepStrictEqual(executed, [claudeCode]);
+    });
+
+    test('auto falls back to the built-in chat when neither is installed', async () => {
+      installed = [];
+      available = copilotCommands;
+      assert.strictEqual(await openInAiChat('Fix it', 'auto'), true);
+      assert.strictEqual(executed[0][0], 'workbench.action.chat.open');
+    });
+
+    test('auto opens Claude Code when AI features are turned off', async () => {
+      mockConfiguration('chat', { disableAIFeatures: true });
+      assert.strictEqual(await openInAiChat('Fix it', 'auto'), true);
+      assert.deepStrictEqual(executed, [claudeCode]);
+    });
+
+    test('auto opens Claude Code when Copilot Chat fails to open', async () => {
+      stub.commands.executeCommand = (...args: unknown[]) => {
+        executed.push(args);
+        return args[0] === CLAUDE_CODE_OPEN_COMMAND ? Promise.resolve() : Promise.reject(new Error('no chat view'));
+      };
+      assert.strictEqual(await openInAiChat('Fix it', 'auto'), true);
+      assert.deepStrictEqual(executed.at(-1), claudeCode);
+      assertLogContains('warn', 'Could not open the AI chat (copilot)');
+    });
+
+    test('copilot never opens Claude Code', async () => {
+      available = [CLAUDE_CODE_OPEN_COMMAND];
+      assert.strictEqual(await openInAiChat('Fix it', 'copilot'), false);
+      assert.deepStrictEqual(executed, []);
+    });
+
+    test('claude-code reports no chat without Claude Code', async () => {
+      available = copilotCommands;
+      assert.strictEqual(await openInAiChat('Fix it', 'claude-code'), false);
+      assert.deepStrictEqual(executed, []);
+    });
+  });
+
   suite('instructions', () => {
     test('reads the repository file of the target file and the personal setting', async () => {
       files['/repo/.codescene/ai-prompt.md'] = 'Follow CONTRIBUTING.md.';
@@ -114,10 +180,14 @@ suite('AI prompt VS Code glue Test Suite', () => {
     });
   });
 
-  test('the chat target is the clipboard only when set to it', () => {
+  test('the chat target is the setting, or auto when unset or unknown', () => {
     assert.strictEqual(defaultAiPromptDeps.chatTarget(), 'auto');
-    mockConfiguration('codescene', { 'aiPrompt.sendToChat': 'clipboard' });
-    assert.strictEqual(defaultAiPromptDeps.chatTarget(), 'clipboard');
+    for (const value of ['copilot', 'claude-code', 'clipboard'] as const) {
+      mockConfiguration('codescene', { 'aiPrompt.sendToChat': value });
+      assert.strictEqual(defaultAiPromptDeps.chatTarget(), value);
+    }
+    mockConfiguration('codescene', { 'aiPrompt.sendToChat': 'cursor' });
+    assert.strictEqual(defaultAiPromptDeps.chatTarget(), 'auto');
   });
 
   test('a file without a review gives no review', async () => {

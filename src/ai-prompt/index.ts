@@ -5,7 +5,7 @@ import { logOutputChannel } from '../log';
 import { findOrOpenDocument } from '../documentation/commands';
 import Reviewer from '../review/reviewer';
 import type { GoalPromptTarget } from '../objectives/goal-prompt-target';
-import { AiPromptDeps, ChatTarget, handleAiPromptMessage, PromptInstructions } from './ai-prompt-messages';
+import { AiPromptDeps, ChatTarget, handleAiPromptMessage, OpenChatTarget, PromptInstructions } from './ai-prompt-messages';
 import { capInstructions, REPO_INSTRUCTIONS_PATH } from './instructions';
 import Telemetry from '../telemetry';
 
@@ -37,21 +37,62 @@ async function reviewOf(fsPath: string) {
   }
 }
 
-export async function openInAiChat(prompt: string): Promise<boolean> {
+type ChatId = 'copilot' | 'claude-code';
+type ChatOpener = (prompt: string, commands: string[]) => Promise<boolean>;
+
+export const COPILOT_CHAT_EXTENSION_ID = 'GitHub.copilot-chat';
+export const CLAUDE_CODE_OPEN_COMMAND = 'claude-vscode.sidebar.open';
+
+async function openCopilotChat(prompt: string, commands: string[]): Promise<boolean> {
   if (vscode.workspace.getConfiguration('chat').get<boolean>('disableAIFeatures', false)) return false;
-  const commands = await vscode.commands.getCommands(true);
   if (!commands.includes('workbench.action.chat.open')) return false;
+  if (commands.includes('workbench.action.chat.newChat')) {
+    await vscode.commands.executeCommand('workbench.action.chat.open');
+    await vscode.commands.executeCommand('workbench.action.chat.newChat');
+  }
+  await vscode.commands.executeCommand('workbench.action.chat.open', { query: prompt, isPartialQuery: true });
+  return true;
+}
+
+async function openClaudeCode(prompt: string, commands: string[]): Promise<boolean> {
+  if (!commands.includes(CLAUDE_CODE_OPEN_COMMAND)) return false;
+  await vscode.commands.executeCommand(CLAUDE_CODE_OPEN_COMMAND, { prompt });
+  return true;
+}
+
+const chatOpeners: Record<ChatId, ChatOpener> = {
+  copilot: openCopilotChat,
+  'claude-code': openClaudeCode,
+};
+
+function chatOrder(target: OpenChatTarget): ChatId[] {
+  if (target !== 'auto') return [target];
+  const copilotInstalled = vscode.extensions.getExtension(COPILOT_CHAT_EXTENSION_ID) !== undefined;
+  return copilotInstalled ? ['copilot', 'claude-code'] : ['claude-code', 'copilot'];
+}
+
+async function tryOpen(chat: ChatId, prompt: string, commands: string[]): Promise<boolean> {
   try {
-    if (commands.includes('workbench.action.chat.newChat')) {
-      await vscode.commands.executeCommand('workbench.action.chat.open');
-      await vscode.commands.executeCommand('workbench.action.chat.newChat');
-    }
-    await vscode.commands.executeCommand('workbench.action.chat.open', { query: prompt, isPartialQuery: true });
-    return true;
+    return await chatOpeners[chat](prompt, commands);
   } catch (e) {
-    logOutputChannel.warn(`[ai-prompt] Could not open the AI chat: ${e}`);
+    logOutputChannel.warn(`[ai-prompt] Could not open the AI chat (${chat}): ${e}`);
     return false;
   }
+}
+
+export async function openInAiChat(prompt: string, target: OpenChatTarget = 'auto'): Promise<boolean> {
+  const commands = await vscode.commands.getCommands(true);
+  for (const chat of chatOrder(target)) {
+    if (await tryOpen(chat, prompt, commands)) return true;
+  }
+  return false;
+}
+
+const chatTargets: readonly ChatTarget[] = ['auto', 'copilot', 'claude-code', 'clipboard'];
+
+function chatTargetSetting(): ChatTarget {
+  const value = getConfiguration<ChatTarget>('aiPrompt.sendToChat');
+  return value && chatTargets.includes(value) ? value : 'auto';
 }
 
 async function repoInstructions(fsPath: string): Promise<string | undefined> {
@@ -79,7 +120,7 @@ export const defaultAiPromptDeps: AiPromptDeps = {
   resolveGoal: (goalId, path) => goalResolver(goalId, path),
   relativePath: (fsPath) => vscode.workspace.asRelativePath(fsPath, false),
   instructions: promptInstructions,
-  chatTarget: () => (getConfiguration<ChatTarget>('aiPrompt.sendToChat') === 'clipboard' ? 'clipboard' : 'auto'),
+  chatTarget: chatTargetSetting,
   openChat: openInAiChat,
   copy: async (prompt) => vscode.env.clipboard.writeText(prompt),
   notify: (message) => void vscode.window.showInformationMessage(message),

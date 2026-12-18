@@ -27,7 +27,8 @@ export interface BuiltPrompt {
   telemetry: PromptTelemetry;
 }
 
-export type ChatTarget = 'auto' | 'clipboard';
+export type ChatTarget = 'auto' | 'copilot' | 'claude-code' | 'clipboard';
+export type OpenChatTarget = Exclude<ChatTarget, 'clipboard'>;
 
 export interface AiPromptDeps {
   review: (fsPath: string) => Promise<Review | undefined>;
@@ -35,7 +36,7 @@ export interface AiPromptDeps {
   relativePath: (fsPath: string) => string;
   instructions: (fsPath: string) => Promise<PromptInstructions>;
   chatTarget: () => ChatTarget;
-  openChat: (prompt: string) => Promise<boolean>;
+  openChat: (prompt: string, target: OpenChatTarget) => Promise<boolean>;
   copy: (prompt: string) => Promise<void>;
   notify: (message: string) => void;
   log: (message: string) => void;
@@ -172,8 +173,9 @@ export async function handleAiPromptMessage(message: AiPromptMessage, deps: AiPr
     deps.notify('CodeScene could not build an AI prompt for this item.');
     return;
   }
-  const useChat = message.messageType === 'open-ai-chat' && deps.chatTarget() === 'auto';
-  if (useChat && (await deps.openChat(built.text))) {
+  const target = deps.chatTarget();
+  const useChat = message.messageType === 'open-ai-chat' && target !== 'clipboard';
+  if (useChat && (await deps.openChat(built.text, target))) {
     deps.logUsage('ai-prompt-sent-to-chat', { ...built.telemetry });
     return;
   }

@@ -207,11 +207,15 @@
           "type": "string",
           "enum": [
             "auto",
+            "copilot",
+            "claude-code",
             "clipboard"
           ],
           "enumDescriptions": [
-            "Open the prompt in VS Code's built-in AI chat, or copy it to the clipboard when that chat is not available.",
-            "Always copy the prompt to the clipboard, for AI assistants with their own chat, such as Claude Code, Cline or Continue."
+            "Open the prompt in GitHub Copilot Chat when it is installed, otherwise in Claude Code. Copy it to the clipboard when neither chat is available.",
+            "Open the prompt in GitHub Copilot Chat, or copy it to the clipboard when Copilot Chat is not available.",
+            "Open the prompt in the Claude Code side bar, or copy it to the clipboard when Claude Code is not installed.",
+            "Always copy the prompt to the clipboard, for AI assistants with their own chat, such as Cline or Continue."
           ],
           "default": "auto",
           "scope": "application",
