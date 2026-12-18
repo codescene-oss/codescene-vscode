@@ -84,6 +84,12 @@ When you are signed in to CodeScene, or have set an **Auth Token**, two buttons 
 - **Send to chat** opens a new chat in Copilot Chat with a prompt that names the file, the function, the code smells and CodeScene's guidance for them. The prompt is typed in but not sent, so you can edit it first. If no AI chat is available, or AI features are turned off, the prompt is copied to the clipboard instead.
 - **Copy prompt to clipboard** only copies the prompt, for use with any other AI assistant.
 
+**Send to chat** works with these AI chats in Visual Studio Code:
+
+| AI chat | Extension | Where the prompt goes |
+|---------|-----------|-----------------------|
+| **GitHub Copilot Chat** | [GitHub Copilot Chat](https://marketplace.visualstudio.com/items?itemName=GitHub.copilot-chat) | The **Chat** view opens a new chat with the prompt in its input. |
+
 If you use an AI assistant with its own chat, such as Claude Code, set **AI Prompt: Send To Chat** to `clipboard`.
 
 To add your own instructions to every prompt, use **AI Prompt: Personal Instructions**. For instructions everyone working in a repository should share, commit them to `.codescene/ai-prompt.md`; they are added before your personal instructions. Each is limited to 4000 characters, and neither replaces CodeScene's own instructions.
