@@ -1,5 +1,5 @@
 import type { LocalFileResult, ObjectiveRecommendation, ObjectivesSnapshot } from '../centralized-webview-framework/types/objectives';
-import type { FixGoalTarget, GoalFinding } from './goal-target';
+import type { GoalTarget, GoalFinding } from './goal-target';
 
 type Objective = ObjectivesSnapshot['objectives'][number];
 
@@ -19,7 +19,7 @@ function findingOf(recommendation: ObjectiveRecommendation | undefined, line: nu
   return { ...fn, issues, line };
 }
 
-function findingTarget(objective: Objective, file: LocalFileResult, repoRoot: string, goalId: number): FixGoalTarget | string {
+function findingTarget(objective: Objective, file: LocalFileResult, repoRoot: string, goalId: number): GoalTarget | string {
   const finding = findingOf(objective.subject.recommendation, file.line);
   if (!finding) return 'no-finding';
   return { goalId, repoRoot, path: file.path, finding };
@@ -30,7 +30,7 @@ function validateFileEntry(
   path: string,
   repoRoot: string,
   goalId: number
-): FixGoalTarget | string {
+): GoalTarget | string {
   const file = objective.local?.files?.find((f) => f.path === path);
   if (!file) return 'file-not-in-goal';
   if (file.result !== 'violated') return 'not-violated';
@@ -48,11 +48,11 @@ function validateFileEntry(
   };
 }
 
-export function resolveFixGoalTarget(
+export function resolveGoalTarget(
   snapshot: ObjectivesSnapshot | undefined,
   goalId: number,
   path: string
-): FixGoalTarget | string {
+): GoalTarget | string {
   const objective = findGoalObjective(snapshot, goalId);
   if (typeof objective === 'string') return objective;
 
@@ -60,7 +60,7 @@ export function resolveFixGoalTarget(
 }
 
 export interface GoalPromptTarget {
-  target: FixGoalTarget;
+  target: GoalTarget;
   why?: string;
 }
 
@@ -69,7 +69,7 @@ export function resolveGoalPromptTarget(
   goalId: number,
   path: string
 ): GoalPromptTarget | string {
-  const target = resolveFixGoalTarget(snapshot, goalId, path);
+  const target = resolveGoalTarget(snapshot, goalId, path);
   if (typeof target === 'string') return target;
   const objective = findGoalObjective(snapshot, goalId);
   const why = typeof objective === 'string' ? undefined : objective.subject.recommendation?.text;

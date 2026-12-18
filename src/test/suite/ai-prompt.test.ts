@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as path from 'path';
 import type { AiPromptMessage, AiPromptPayload } from '../../centralized-webview-framework/types/messages';
 import type { Review } from '../../devtools-api/review-model';
-import type { GoalPromptTarget } from '../../objectives/fix-goal-messages';
+import type { GoalPromptTarget } from '../../objectives/goal-prompt-target';
 import { handleAiPromptMessage, promptFor, type AiPromptDeps, type ChatTarget } from '../../ai-prompt/ai-prompt-messages';
 import { buildPrompt } from '../../ai-prompt/prompt-builder';
 import { capInstructions, MAX_INSTRUCTIONS_LENGTH } from '../../ai-prompt/instructions';

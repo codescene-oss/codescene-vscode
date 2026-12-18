@@ -34,10 +34,8 @@ export type FileDeltaData = {
 
 export type Job = {
   file: FileMetaType;
-  type: 'deltaAnalysis' | 'autoRefactor' | 'fixGoal';
+  type: 'deltaAnalysis' | 'autoRefactor';
   state: 'running' | 'queued';
-  /** The Goal being fixed, for type "fixGoal". */
-  goalId?: number;
 };
 
 export type AnalysisState = 'idle' | 'running' | 'stopped';

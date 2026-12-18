@@ -58,17 +58,10 @@ suite('Home payload objectives', () => {
     );
   });
 
-  test('adds ide-goal-fix after ide-objectives', () => {
-    setCwfObjectives(fixture('objectives-snapshot', 'full', 'entity'));
-    const flags = homePayload().featureFlags ?? [];
-    assert.deepStrictEqual(
-      flags.filter((f) => f === 'ide-objectives' || f === 'ide-goal-fix'),
-      ['ide-objectives', 'ide-goal-fix']
-    );
-  });
-
-  test('has no ide-goal-fix flag while there is no snapshot', () => {
-    assert.strictEqual(homePayload().featureFlags?.includes('ide-goal-fix'), false);
+  test('does not send the ide-goal-fix flag of the removed Refactoring Agent', () => {
+    setCwfObjectives(fixture('objectives-snapshot', 'full', 'entity'), { workSessions: true });
+    const flags: string[] = homePayload().featureFlags ?? [];
+    assert.strictEqual(flags.includes('ide-goal-fix'), false);
   });
 
   const loadingCases: Array<{ name: string; withSnapshot: boolean }> = [

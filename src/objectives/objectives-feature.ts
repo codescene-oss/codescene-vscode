@@ -7,7 +7,7 @@ import { ObjectivesService, type ObjectivesContext } from './objectives-service'
 import type { ObjectivesTransport } from './objectives-transport';
 import { GoalWorkSessionRpc } from './goal-work-session-rpc';
 import { handleGoalWorkSessionStart } from './goal-work-session-messages';
-import { resolveGoalPromptTarget } from './fix-goal-messages';
+import { resolveGoalPromptTarget } from './goal-prompt-target';
 import { registerAiPromptGoalResolver } from '../ai-prompt';
 import { registerObjectivesMessages } from '../code-health-monitor/home/cwf-message-handlers';
 

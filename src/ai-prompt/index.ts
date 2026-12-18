@@ -4,7 +4,7 @@ import { getConfiguration } from '../configuration';
 import { logOutputChannel } from '../log';
 import { findOrOpenDocument } from '../documentation/commands';
 import Reviewer from '../review/reviewer';
-import type { GoalPromptTarget } from '../objectives/fix-goal-messages';
+import type { GoalPromptTarget } from '../objectives/goal-prompt-target';
 import { AiPromptDeps, ChatTarget, handleAiPromptMessage, PromptInstructions } from './ai-prompt-messages';
 import { capInstructions, REPO_INSTRUCTIONS_PATH } from './instructions';
 import Telemetry from '../telemetry';
