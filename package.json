@@ -195,6 +195,13 @@
           ],
           "order": 19.6
         },
+        "codescene.aiPrompt.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "markdownDescription": "Show the **Send to chat** and **Copy prompt to clipboard** buttons. They need you to be signed in to CodeScene.",
+          "order": 19.65
+        },
         "codescene.aiPrompt.personalInstructions": {
           "type": "string",
           "default": "",
