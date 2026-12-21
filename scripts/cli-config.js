@@ -6,7 +6,7 @@
  * - TypeScript source files (via artifact-info.ts) that import from this file
  */
 
-const requiredDevtoolsVersion = '280f908ba5e7fa57cec056c389338292562607c3';
+const requiredDevtoolsVersion = '2901d618cbb00bcc500cf96f6106db9cfada3edd';
 
 const nativeOsNames = { darwin: 'macos', linux: 'linux', win32: 'windows' };
 const nativeArchNames = { x64: 'amd64', arm64: 'aarch64' };
