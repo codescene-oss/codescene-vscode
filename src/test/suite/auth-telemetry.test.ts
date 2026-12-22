@@ -92,6 +92,7 @@ suite('every auth event name matches the C3 catalogue', () => {
     'auth-sign-out',
     'auth-pat-set',
     'auth-pat-removed',
+    'auth-gate-shown',
   ];
 
   test('every produced name is in the C3 catalogue', () => {

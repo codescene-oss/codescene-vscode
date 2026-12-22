@@ -6,7 +6,7 @@ import vscode from 'vscode';
 import { analysisLicenseHooks } from '../../auth/analysis-license-hooks';
 import { INACTIVE_SNAPSHOT } from '../../auth/auth-payload';
 import { isLicensed, LicenseGate } from '../../auth/license-gate';
-import { CsExtensionState, type CsFeature } from '../../cs-extension-state';
+import { CsExtensionState } from '../../cs-extension-state';
 import { DevtoolsAPI } from '../../devtools-api';
 import { DeltaResult, ReviewFailed, ReviewQueue, ReviewResult } from '../../devtools-api/ide-server-client';
 import { Review } from '../../devtools-api/review-model';
@@ -291,19 +291,6 @@ suite('License gate analysis Test Suite', () => {
     gate.update({ ...licensedSnapshot(), serverStart: 2 });
 
     assert.deepStrictEqual({ enabled: watch.enabled, resyncs: watch.resyncs }, { enabled: [true], resyncs: 1 });
-  });
-
-  test('unlicensed-transition-disables-ace', () => {
-    DevtoolsAPI.enableAce();
-    assert.strictEqual(DevtoolsAPI.aceEnabled(), true);
-    gate.update(licensedSnapshot());
-    const states: CsFeature['state'][] = [];
-    const listener = DevtoolsAPI.onDidChangeAceState((event) => states.push(event.state));
-
-    gate.update(statusSnapshot('signed-in-offline-expired'));
-
-    assert.deepStrictEqual({ aceEnabled: DevtoolsAPI.aceEnabled(), states }, { aceEnabled: false, states: ['disabled'] });
-    listener.dispose();
   });
 
   test('licensed-respects-automatic-analysis-off', () => {

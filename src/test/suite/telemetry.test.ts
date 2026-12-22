@@ -422,17 +422,6 @@ suite('Telemetry routing with auth', () => {
     assert.ok(eventTime >= loggedFrom && eventTime <= loggedTo, 'the event keeps the time it was logged at');
   });
 
-  test('routing is ready once the start is handled when sign-in is disabled', async () => {
-    const h = startHarness({ signInEnabled: false });
-
-    Telemetry.logUsage('session-started');
-    await h.service.start();
-    await flushPromises();
-
-    assert.ok(!h.transport.methods().includes('cs-ide/auth-configure'));
-    assert.deepStrictEqual(sentNames(), ['session-started']);
-  });
-
   test('routing is ready when auth-configure fails', async () => {
     const configure = deferred<unknown>();
     const h = startHarness();

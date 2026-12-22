@@ -1,5 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { INACTIVE_SNAPSHOT, type AuthSnapshot } from '../../../auth/auth-payload';
+import { LicenseGate } from '../../../auth/license-gate';
 import type { AuthPayload, AuthStatus } from '../../../centralized-webview-framework/types/auth';
 
 export type AuthStatusFixture =

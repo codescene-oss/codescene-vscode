@@ -1,6 +1,5 @@
 import type { AuthSnapshot } from './auth-payload';
 import { isLicensed, isLicenseResolving } from './license-gate';
-import { GATE_SHOWN } from './auth-telemetry';
 
 const ACTIVATION_MESSAGE = 'CodeScene requires a CodeScene account. Sign in to get Code Health analysis in your editor.';
 const SIGN_IN_ACTION = 'Sign in';
@@ -10,7 +9,7 @@ export interface NoticeDeps {
   show(message: string, ...items: string[]): Thenable<string | undefined>;
   signIn(): Thenable<unknown>;
   focusHomeView(): Thenable<unknown>;
-  logUsage(name: string, data?: Record<string, unknown>): void;
+  logUsage: (name: string, data?: Record<string, unknown>) => void;
 }
 
 function shouldShowGate(snapshot: AuthSnapshot): boolean {
@@ -31,7 +30,7 @@ export class AuthNotices {
     if (!shouldShowGate(snapshot)) return;
     if (!this.gateLogged) {
       this.gateLogged = true;
-      this.deps.logUsage(GATE_SHOWN);
+      this.deps.logUsage('auth-gate-shown');
     }
     if (this.shown) return;
     this.shown = true;

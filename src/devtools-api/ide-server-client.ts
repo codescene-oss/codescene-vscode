@@ -32,6 +32,7 @@ export function isLicenseRequired(error: unknown): boolean {
     && error.code === REQUEST_FAILED
     && (error.data as { code?: unknown } | undefined)?.code === 'auth/license-required';
 }
+const AFTER_TELEMETRY_CONTEXT = new Set(['cs-ide/review', 'cs-ide/delta', 'cs-ide/reviewFiles', 'cs-ide/watchFiles']);
 export function distributionServerCommand(
   distributionPath: string,
   serverArgs: string[] = ['server']

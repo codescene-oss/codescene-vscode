@@ -113,7 +113,6 @@ suite('getHomeData', () => {
     const payload = getHomeData({
       fileDeltaData: [],
       jobs: [],
-      autoRefactor: undefined,
       showOnboarding: false,
       analysisState: 'running',
       totalCount: 11,
@@ -128,7 +127,6 @@ suite('getHomeData', () => {
       data: {
         fileDeltaData: [],
         jobs: [],
-        autoRefactor: undefined,
         showOnboarding: false,
         analysisState: 'running',
         totalCount: 11,

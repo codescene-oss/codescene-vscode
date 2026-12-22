@@ -104,7 +104,7 @@ suite('AuthNotices', () => {
     assert.strictEqual(shown.length, 1, 'should show notification only once');
     assert.strictEqual(shown[0].message, ACTIVATION_MESSAGE);
     assert.strictEqual(telemetry.length, 1, 'should log telemetry only once');
-    assert.strictEqual(telemetry[0].name, 'auth/gate-shown');
+    assert.strictEqual(telemetry[0].name, 'auth-gate-shown');
   });
 
   test('no-notice-across-a-licensed-restart', async () => {
