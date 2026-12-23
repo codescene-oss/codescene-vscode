@@ -1,6 +1,13 @@
 import * as assert from 'assert';
 import vscode from 'vscode';
-import { CLAUDE_CODE_OPEN_COMMAND, COPILOT_CHAT_EXTENSION_ID, defaultAiPromptDeps, handleAiPrompt, openInAiChat } from '../../ai-prompt/index';
+import {
+  CLAUDE_CODE_OPEN_COMMAND,
+  COPILOT_CHAT_EXTENSION_ID,
+  defaultAiPromptDeps,
+  handleAiPrompt,
+  KIRO_OPEN_COMMAND,
+  openInAiChat,
+} from '../../ai-prompt/index';
 import { MAX_INSTRUCTIONS_LENGTH } from '../../ai-prompt/instructions';
 import type { AiPromptDeps } from '../../ai-prompt/ai-prompt-messages';
 import { assertLogContains, mockConfiguration, resetCapturedLogs, restoreDefaultConfiguration } from '../setup';
@@ -23,6 +30,7 @@ suite('AI prompt VS Code glue Test Suite', () => {
   let files: Record<string, string>;
   let installed: string[];
   const original = {
+    appName: stub.env.appName,
     getExtension: stub.extensions.getExtension,
     executeCommand: stub.commands.executeCommand,
     getCommands: stub.commands.getCommands,
@@ -51,6 +59,7 @@ suite('AI prompt VS Code glue Test Suite', () => {
   });
 
   teardown(() => {
+    stub.env.appName = original.appName;
     stub.extensions.getExtension = original.getExtension;
     stub.commands.executeCommand = original.executeCommand;
     stub.commands.getCommands = original.getCommands;
@@ -155,6 +164,43 @@ suite('AI prompt VS Code glue Test Suite', () => {
     });
   });
 
+  suite('openInAiChat with Kiro', () => {
+    const prompt = 'Fix it\n\n```ts\nconst total = a + b;\n```';
+    const draft = ['kiroAgent.focusChatInput', { prompt, newSession: true, submit: false, reference: '' }];
+
+    setup(() => {
+      available.push(KIRO_OPEN_COMMAND, CLAUDE_CODE_OPEN_COMMAND);
+    });
+
+    test('auto prefers a fresh Kiro draft in Kiro IDE even with other chats installed', async () => {
+      stub.env.appName = 'Kiro';
+      assert.strictEqual(await openInAiChat(prompt), true);
+      assert.deepStrictEqual(executed, [draft]);
+    });
+
+    test('kiro opens only Kiro in VS Code even when built-in AI is disabled', async () => {
+      mockConfiguration('chat', { disableAIFeatures: true });
+      assert.strictEqual(await openInAiChat(prompt, 'kiro'), true);
+      assert.deepStrictEqual(executed, [draft]);
+    });
+
+    test('kiro reports no chat when only other chats are available', async () => {
+      available = [CLAUDE_CODE_OPEN_COMMAND, 'workbench.action.chat.open'];
+      assert.strictEqual(await openInAiChat(prompt, 'kiro'), false);
+      assert.deepStrictEqual(executed, []);
+    });
+
+    test('auto tries Kiro after Claude fails and before unconfigured VS Code chat', async () => {
+      installed = [];
+      stub.commands.executeCommand = async (...args: unknown[]) => {
+        executed.push(args);
+        if (args[0] === CLAUDE_CODE_OPEN_COMMAND) throw new Error('no chat view');
+      };
+      assert.strictEqual(await openInAiChat(prompt), true);
+      assert.deepStrictEqual(executed, [[CLAUDE_CODE_OPEN_COMMAND, { prompt }], draft]);
+    });
+  });
+
   suite('instructions', () => {
     test('reads the repository file of the target file and the personal setting', async () => {
       files['/repo/.codescene/ai-prompt.md'] = 'Follow CONTRIBUTING.md.';
@@ -182,7 +228,7 @@ suite('AI prompt VS Code glue Test Suite', () => {
 
   test('the chat target is the setting, or auto when unset or unknown', () => {
     assert.strictEqual(defaultAiPromptDeps.chatTarget(), 'auto');
-    for (const value of ['copilot', 'claude-code', 'clipboard'] as const) {
+    for (const value of ['copilot', 'claude-code', 'kiro', 'clipboard'] as const) {
       mockConfiguration('codescene', { 'aiPrompt.sendToChat': value });
       assert.strictEqual(defaultAiPromptDeps.chatTarget(), value);
     }
