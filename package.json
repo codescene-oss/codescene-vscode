@@ -217,13 +217,15 @@
             "copilot",
             "claude-code",
             "kiro",
+            "devin",
             "clipboard"
           ],
           "enumDescriptions": [
-            "Prefer built-in chat in Kiro IDE. In VS Code, try installed GitHub Copilot Chat, then Claude Code, then Kiro. Copy the prompt to the clipboard if no chat opens.",
+            "Prefer built-in chat in Kiro IDE and Devin Desktop. In VS Code, try installed GitHub Copilot Chat, then Claude Code, then Kiro. Copy the prompt to the clipboard if no chat opens.",
             "Open the prompt in GitHub Copilot Chat, or copy it to the clipboard when Copilot Chat is not available.",
             "Open the prompt in the Claude Code side bar, or copy it to the clipboard when Claude Code is not installed.",
             "Open a new Kiro chat with the prompt ready to edit, or copy it to the clipboard when Kiro is unavailable.",
+            "Open a new chat in Devin Desktop (formerly Windsurf), or copy the prompt to the clipboard if unavailable.",
             "Always copy the prompt to the clipboard, for AI assistants with their own chat, such as Cline or Continue."
           ],
           "default": "auto",

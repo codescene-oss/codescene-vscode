@@ -201,6 +201,57 @@ suite('AI prompt VS Code glue Test Suite', () => {
     });
   });
 
+  suite('openInAiChat with Devin Desktop', () => {
+    const newChat = 'devin.prioritized.chat.openNewConversation';
+    const insertText = 'devin.sendTextToChat';
+    const originalScheme = stub.env.uriScheme;
+
+    setup(() => {
+      stub.env.uriScheme = 'devin';
+      available.push(newChat, insertText, CLAUDE_CODE_OPEN_COMMAND, KIRO_OPEN_COMMAND);
+    });
+
+    teardown(() => {
+      stub.env.uriScheme = originalScheme;
+    });
+
+    for (const target of ['auto', 'devin'] as const) {
+      test(`${target} starts a fresh Devin conversation and inserts the entire draft`, async () => {
+        const prompt = 'Fix it\n\nKeep the existing API.';
+        assert.strictEqual(await openInAiChat(prompt, target), true);
+        assert.deepStrictEqual(executed, [
+          [newChat, false],
+          [insertText, prompt],
+        ]);
+      });
+    }
+
+    for (const missing of [newChat, insertText]) {
+      test(`devin opens no chat without ${missing}`, async () => {
+        available = available.filter((id) => id !== missing);
+        assert.strictEqual(await openInAiChat('Fix it', 'devin'), false);
+        assert.deepStrictEqual(executed, []);
+      });
+    }
+
+    test('auto tries Claude Code if Devin fails and Copilot is not installed', async () => {
+      installed = [];
+      stub.commands.executeCommand = async (...args: unknown[]) => {
+        executed.push(args);
+        if (args[0] === newChat) throw new Error('no chat view');
+      };
+      assert.strictEqual(await openInAiChat('Fix it'), true);
+      assert.deepStrictEqual(executed, [[newChat, false], [CLAUDE_CODE_OPEN_COMMAND, { prompt: 'Fix it' }]]);
+    });
+
+    test('auto allows clipboard fallback instead of opening an uninstalled Copilot in Devin', async () => {
+      installed = [];
+      available = ['workbench.action.chat.open'];
+      assert.strictEqual(await openInAiChat('Fix it'), false);
+      assert.deepStrictEqual(executed, []);
+    });
+  });
+
   suite('instructions', () => {
     test('reads the repository file of the target file and the personal setting', async () => {
       files['/repo/.codescene/ai-prompt.md'] = 'Follow CONTRIBUTING.md.';
@@ -228,7 +279,7 @@ suite('AI prompt VS Code glue Test Suite', () => {
 
   test('the chat target is the setting, or auto when unset or unknown', () => {
     assert.strictEqual(defaultAiPromptDeps.chatTarget(), 'auto');
-    for (const value of ['copilot', 'claude-code', 'kiro', 'clipboard'] as const) {
+    for (const value of ['copilot', 'claude-code', 'kiro', 'devin', 'clipboard'] as const) {
       mockConfiguration('codescene', { 'aiPrompt.sendToChat': value });
       assert.strictEqual(defaultAiPromptDeps.chatTarget(), value);
     }
