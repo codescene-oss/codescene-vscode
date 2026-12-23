@@ -12,7 +12,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { Event } from 'vscode';
 import type { Account, AuthErrorCode, AuthStatus, Project, ProjectCandidate } from '../../centralized-webview-framework/types/auth';
-import { AuthRpc, authErrorCode, isMethodNotFound, LoginStart, ProjectLink } from '../../auth/auth-rpc';
+import { AuthRpc, authErrorCode, isMethodNotFound, LoginStart, ProjectLink, ServerCheckResult } from '../../auth/auth-rpc';
 import { ChangeDetail, Delta, FunctionFinding, Function as DeltaFunction } from '../../devtools-api/delta-model';
 import { CsIdeServerClient, DeltaResult, ReviewFailed, ReviewResult, ServerMetadata } from '../../devtools-api/ide-server-client';
 import { CodeHealthRulesError, CodeSmell, Function as ReviewFunction, Range, Review } from '../../devtools-api/review-model';
@@ -92,7 +92,7 @@ const deltaFields = declared<Delta>({
 
 const fileReviewFields = declared<ReviewResult>({ id: true, path: true, repoRoot: true, result: reviewFields });
 const deltaReviewFields = declared<DeltaResult>({ id: true, path: true, repoRoot: true, result: deltaFields });
-const reviewFailedFields = declared<ReviewFailed>({ id: true, path: true, repoRoot: true, message: true });
+const reviewFailedFields = declared<ReviewFailed>({ id: true, path: true, repoRoot: true, message: true, code: true });
 const startFields = declared<ServerMetadata>({ sha: true, version: true, capabilities: true });
 
 type Declared<T> = NonNullable<T>;
@@ -100,11 +100,18 @@ const authStatusFields = declared<AuthStatus>({
   state: true,
   'credential-source': true,
   'env-token-present': true,
-  server: declared<AuthStatus['server']>({ url: true, onprem: true, source: true, 'pat-url': true }),
+  server: declared<AuthStatus['server']>({
+    url: true,
+    onprem: true,
+    source: true,
+    'pat-url': true,
+    'cloud-url': true,
+    'env-url': true,
+  }),
   'oauth-supported': true,
   user: declared<Declared<AuthStatus['user']>>({ id: true, name: true }),
   account: declared<Declared<AuthStatus['account']>>({ id: true, name: true }),
-  license: declared<Declared<AuthStatus['license']>>({ pro: true }),
+  license: declared<Declared<AuthStatus['license']>>({ pro: true, state: true }),
   'expires-at': true,
   login: declared<Declared<AuthStatus['login']>>({ 'login-id': true, 'authorize-url': true }),
   error: declared<Declared<AuthStatus['error']>>({ code: true, message: true }),
@@ -113,6 +120,12 @@ const authStatusFields = declared<AuthStatus>({
 const accountFields = declared<Account>({ id: true, name: true, 'signed-in-locally': true });
 const projectFields = declared<Project>({ id: true, name: true });
 const loginStartFields = declared<LoginStart>({ 'login-id': true, 'authorize-url': true });
+const serverCheckFields = declared<ServerCheckResult>({
+  url: true,
+  reachable: true,
+  'oauth-supported': true,
+  error: declared<Declared<ServerCheckResult['error']>>({ code: true, message: true }),
+});
 const projectCandidateFields = declared<ProjectCandidate>({ id: true, name: true, 'account-id': true });
 const projectLinkFields = declared<ProjectLink>({
   project: projectFields,
@@ -322,6 +335,13 @@ const cases: InboundCase[] = [
     declared: loginStartFields,
   },
   {
+    method: 'cs-ide/auth-check-server',
+    side: 'result',
+    root: 'check-server-result',
+    replay: entityOfRequest('cs-ide/auth-check-server', ({ auth }) => auth.checkServer('codescene.example.invalid')),
+    declared: serverCheckFields,
+  },
+  {
     method: 'cs-ide/auth-list-accounts',
     side: 'result',
     root: 'account-list',
@@ -494,6 +514,7 @@ suite('Contract inbound replay Test Suite', () => {
           'auth/network': true,
           'auth/session-revoked': true,
           'auth/invalid-token': true,
+          'auth/license-required': true,
         };
         const schemaCodes: string[] = schemaDefinition('wire.json', 'AuthErrorCode').enum;
         const fixtureCodes = authVariants.map((variant) => fixture('json-rpc-error', variant, 'wire').data.code);

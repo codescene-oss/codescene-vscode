@@ -1,6 +1,6 @@
 import vscode from 'vscode';
 import { isDeepStrictEqual } from 'util';
-import type { AuthStatus } from '../centralized-webview-framework/types/auth';
+import type { AuthStatus, ServerCheck } from '../centralized-webview-framework/types/auth';
 import type { ServerMetadata } from '../devtools-api/ide-server-client';
 import { logOutputChannel } from '../log';
 import {
@@ -13,10 +13,18 @@ import {
 } from './account-data';
 import { IDLE_FLOW, nextStep, type FlowState } from './auth-flow';
 import { accountDataKey, INACTIVE_SNAPSHOT, type AuthRepo, type AuthSnapshot } from './auth-payload';
-import { authErrorCode, AuthRpc, isMethodNotFound } from './auth-rpc';
+import { authErrorCode, AuthRpc, isMethodNotFound, type ServerCheckResult } from './auth-rpc';
 import { authConfiguration, type AuthSettings } from './auth-settings';
-import { reauthorizeFailed, signInFailed, signInOutcome, type AuthTelemetryEvent } from './auth-telemetry';
+import {
+  reauthorizeFailed,
+  serverCheckFailed,
+  serverChosen,
+  signInFailed,
+  signInOutcome,
+  type AuthTelemetryEvent,
+} from './auth-telemetry';
 import type { AuthTransport } from './auth-transport';
+import { checkingServer, checkServer, failedServerCheck, serverKind, startsBrowserSignIn } from './server-choice';
 
 export const AUTH_CAPABILITY = 'auth-v1';
 
@@ -41,8 +49,8 @@ export class AuthService implements vscode.Disposable {
   private snapshot: AuthSnapshot = INACTIVE_SNAPSHOT;
   private capable = false;
   private enabled = false;
-  private optedIn = false;
   private startHandled = false;
+  private serverStarts = 0;
   private syncOnSignIn = false;
   private syncSupported = true;
   private configureSeq = 0;
@@ -58,7 +66,6 @@ export class AuthService implements vscode.Disposable {
   private settlingGen: number | undefined;
   private repoSeq = 0;
   private repoSyncing = false;
-  private signInBannerHidden = false;
   readonly onDidChange = this.emitter.event;
   private readonly requestEmitter = new vscode.EventEmitter<void>();
   readonly onDidRequestAuth = this.requestEmitter.event;
@@ -153,12 +160,6 @@ export class AuthService implements vscode.Disposable {
     this.publish(this.snapshot);
   }
 
-  hideSignInBanner(): void {
-    if (!this.enabled) return;
-    this.signInBannerHidden = true;
-    this.publish(this.snapshot);
-  }
-
   async signOut(): Promise<void> {
     if (!this.enabled) return;
     this.deps.logUsage('auth-sign-out');
@@ -212,6 +213,24 @@ export class AuthService implements vscode.Disposable {
     this.deps.logUsage('auth-pat-removed');
   }
 
+  async chooseServer(url: string, signIn: boolean): Promise<void> {
+    if (!this.enabled || this.snapshot.serverCheck?.state === 'checking') return;
+    const checking = checkingServer(url);
+    this.showServerCheck(checking);
+    const result = await checkServer(this.rpc, url);
+    if (this.snapshot.serverCheck === checking) await this.saveCheckedServer(checking, result, signIn);
+  }
+
+  async useEnvServer(): Promise<void> {
+    this.showServerCheck(null);
+    await this.deps.settings.setServerUrl(undefined);
+    await this.refresh();
+  }
+
+  cancelServerChange(): void {
+    this.showServerCheck(null);
+  }
+
   async setRepo(repo: AuthRepo | null): Promise<void> {
     if (isDeepStrictEqual(repo, this.snapshot.repo)) return;
     const seq = ++this.repoSeq;
@@ -229,6 +248,34 @@ export class AuthService implements vscode.Disposable {
     this.disposables.forEach((disposable) => disposable.dispose());
     this.emitter.dispose();
     this.requestEmitter.dispose();
+  }
+
+  private async saveCheckedServer(checking: ServerCheck, result: ServerCheckResult, signIn: boolean): Promise<void> {
+    if (!result.reachable || !result.url) {
+      const failed = failedServerCheck(checking.url, result);
+      this.logEvent(serverCheckFailed(failed.error?.code));
+      return this.showServerCheck(failed);
+    }
+    const configured = (await this.writeServerSetting(result.url)) && (await this.configure());
+    if (this.snapshot.serverCheck !== checking) return;
+    if (!configured) return this.showServerCheck(failedServerCheck(checking.url));
+    this.logEvent(serverChosen(serverKind(result.url, this.snapshot.status)));
+    this.showServerCheck(null);
+    if (startsBrowserSignIn(signIn, result, this.snapshot.status)) await this.signIn();
+  }
+
+  private async writeServerSetting(url: string): Promise<boolean> {
+    try {
+      await this.deps.settings.setServerUrl(url);
+    } catch {
+      logOutputChannel.warn('[auth] saving the server setting failed');
+      return false;
+    }
+    return true;
+  }
+
+  private showServerCheck(serverCheck: ServerCheck | null): void {
+    this.publish({ ...this.snapshot, serverCheck });
   }
 
   private async lookUpRepo(repo: AuthRepo | null): Promise<void> {
@@ -257,15 +304,16 @@ export class AuthService implements vscode.Disposable {
 
   private async handleServerStart(metadata: ServerMetadata): Promise<void> {
     this.startHandled = true;
+    this.serverStarts++;
     this.syncSupported = true;
     this.capable = metadata.capabilities?.includes(AUTH_CAPABILITY) === true;
-    this.optedIn = false;
+    this.enabled = this.capable;
     await this.refresh();
   }
 
   private async refresh(): Promise<void> {
-    this.enabled = this.capable && this.deps.settings.read().signInEnabled;
     if (this.enabled) {
+      if (this.snapshot.serverCheck?.state === 'failed') this.showServerCheck(null);
       await this.configure();
       return;
     }
@@ -274,29 +322,18 @@ export class AuthService implements vscode.Disposable {
     this.loginEpoch++;
     this.resetFlow();
     this.publish({ ...INACTIVE_SNAPSHOT, repo: this.snapshot.repo });
-    await this.optOut();
   }
 
-  private async optOut(): Promise<void> {
-    if (!this.optedIn) return;
-    this.optedIn = false;
-    logOutputChannel.info('[auth] browser sign-in turned off; restarting cs-ide');
-    try {
-      await this.deps.transport.restart();
-    } catch {
-      logOutputChannel.warn('[auth] cs-ide restart after turning off sign-in failed');
-    }
-  }
-
-  private async configure(): Promise<void> {
+  private async configure(): Promise<boolean> {
     const seq = ++this.configureSeq;
-    this.optedIn = true;
     this.syncOnSignIn = true;
     try {
       const status = await this.rpc.configure(authConfiguration(this.deps.settings.read()));
       if (seq === this.configureSeq) this.applyStatus(status);
+      return true;
     } catch {
       logOutputChannel.warn('[auth] auth-configure failed; keeping the last status');
+      return false;
     }
   }
 
@@ -308,7 +345,7 @@ export class AuthService implements vscode.Disposable {
     if (this.reauthorizeLoginId && !status['reauthorize-needed']) {
       this.reauthorizeLoginId = undefined;
     }
-    this.publish({ ...this.snapshot, active: true, status });
+    this.publish({ ...this.snapshot, active: true, status, serverStart: this.serverStarts });
     startAccountLoad();
     const signedIn = accountDataKey(status) !== undefined;
     const sync = this.takeSignInSync(signedIn);
@@ -431,7 +468,6 @@ export class AuthService implements vscode.Disposable {
       step: step === 'done' ? 'summary' : step,
       context: this.flow.kind === 'sign-in' ? 'sign-in' : 'manual',
       syncing: this.isSyncing(),
-      signInBannerHidden: this.signInBannerHidden,
     };
   }
 

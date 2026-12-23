@@ -4,7 +4,6 @@ import { getConfiguration } from '../configuration';
 import type { AuthConfiguration } from './auth-rpc';
 
 export interface AuthSettingsSnapshot {
-  signInEnabled: boolean;
   serverUrl: string;
   accessToken: string;
 }
@@ -12,10 +11,11 @@ export interface AuthSettingsSnapshot {
 export interface AuthSettings {
   read(): AuthSettingsSnapshot;
   setAccessToken(token: string | undefined): Promise<void>;
+  setServerUrl(url: string | undefined): Promise<void>;
   readonly onDidChange: vscode.Event<void>;
 }
 
-export const AUTH_SETTING_KEYS = ['experimental.signIn', 'serverUrl', 'authToken'] as const;
+export const AUTH_SETTING_KEYS = ['serverUrl', 'authToken'] as const;
 
 function blankToNull(value: string): string | null {
   const trimmed = value.trim();
@@ -31,23 +31,30 @@ export function authConfiguration(settings: AuthSettingsSnapshot): AuthConfigura
 
 export function readAuthSettings(): AuthSettingsSnapshot {
   return {
-    signInEnabled: getConfiguration<boolean>('experimental.signIn') === true,
     serverUrl: getConfiguration<string>('serverUrl', '') ?? '',
     accessToken: getConfiguration<string>('authToken', '') ?? '',
   };
 }
 
-export async function writeAccessToken(token: string | undefined): Promise<void> {
+async function writeSetting(key: (typeof AUTH_SETTING_KEYS)[number], value: string | undefined): Promise<void> {
   const config = vscode.workspace.getConfiguration('codescene');
-  const value = token?.trim() || undefined;
-  const hasWorkspaceValue = config.inspect<string>('authToken')?.workspaceValue !== undefined;
-  if (value) {
+  const trimmed = value?.trim() || undefined;
+  const hasWorkspaceValue = config.inspect<string>(key)?.workspaceValue !== undefined;
+  if (trimmed) {
     const target = hasWorkspaceValue ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
-    await config.update('authToken', value, target);
+    await config.update(key, trimmed, target);
     return;
   }
-  if (hasWorkspaceValue) await config.update('authToken', undefined, vscode.ConfigurationTarget.Workspace);
-  await config.update('authToken', undefined, vscode.ConfigurationTarget.Global);
+  if (hasWorkspaceValue) await config.update(key, undefined, vscode.ConfigurationTarget.Workspace);
+  await config.update(key, undefined, vscode.ConfigurationTarget.Global);
+}
+
+export function writeAccessToken(token: string | undefined): Promise<void> {
+  return writeSetting('authToken', token);
+}
+
+export function writeServerUrl(url: string | undefined): Promise<void> {
+  return writeSetting('serverUrl', url);
 }
 
 export class VsCodeAuthSettings implements AuthSettings, vscode.Disposable {
@@ -68,6 +75,10 @@ export class VsCodeAuthSettings implements AuthSettings, vscode.Disposable {
 
   setAccessToken(token: string | undefined): Promise<void> {
     return writeAccessToken(token);
+  }
+
+  setServerUrl(url: string | undefined): Promise<void> {
+    return writeServerUrl(url);
   }
 
   dispose(): void {

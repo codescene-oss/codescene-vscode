@@ -2,11 +2,11 @@
   "state": "signed-in",
   "credential-source": "env-token",
   "env-token-present": true,
-  "server": { "url": "https://codescene.acme.internal", "onprem": true, "source": "env", "pat-url": "https://codescene.acme.internal/configuration/user/token" },
+  "server": { "url": "https://codescene.acme.internal", "onprem": true, "source": "env", "pat-url": "https://codescene.acme.internal/configuration/user/token", "cloud-url": "https://codescene.io", "env-url": "https://codescene.acme.internal" },
   "oauth-supported": null,
   "user": { "id": "17", "name": "Ada Lovelace" },
   "account": null,
-  "license": { "pro": true },
+  "license": { "pro": true, "state": "valid" },
   "expires-at": null,
   "login": null,
   "error": null

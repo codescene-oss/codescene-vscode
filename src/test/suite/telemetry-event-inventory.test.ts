@@ -120,7 +120,10 @@ const RETIRED = [
 
 const AI_PROMPT_EVENTS = ['ai-prompt-sent-to-chat', 'ai-prompt-copied', 'ai-prompt-failed'];
 
-const EXPECTED = [...RENAMED.map(([, name]) => name), ...AI_PROMPT_EVENTS].sort();
+/** Events added after the catalog rename, sent by their catalog name from the start. */
+const NEW_EVENTS = ['auth-gate-shown', 'auth-server-chosen', 'auth-server-check-failed'];
+
+const EXPECTED = [...RENAMED.map(([, name]) => name), ...AI_PROMPT_EVENTS, ...NEW_EVENTS].sort();
 
 /** cs-ide's stored name of a catalog name (codescene.devtools.ide.telemetry-names/wire-name). */
 function storedName(eventName: string): string {

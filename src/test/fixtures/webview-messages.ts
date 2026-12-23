@@ -37,7 +37,6 @@ export const authMessageSamples: AuthMessage[] = [
   { messageType: 'auth-open-browser-again' },
   { messageType: 'auth-close' },
   { messageType: 'auth-skip-project' },
-  { messageType: 'hide-sign-in-banner' },
   { messageType: 'auth-sign-out' },
   { messageType: 'auth-retry' },
   { messageType: 'auth-select-account', payload: { accountId: '42' } },
@@ -47,6 +46,9 @@ export const authMessageSamples: AuthMessage[] = [
   { messageType: 'auth-remove-access-token' },
   { messageType: 'auth-open-server-setting' },
   { messageType: 'auth-open-pat-page' },
+  { messageType: 'auth-choose-server', payload: { url: 'codescene.acme.internal', signIn: true } },
+  { messageType: 'auth-use-env-server' },
+  { messageType: 'auth-cancel-server-change' },
 ];
 
 export const objectivesMessageSamples: MessageToIDEType[] = [

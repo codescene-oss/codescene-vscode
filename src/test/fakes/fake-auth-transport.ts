@@ -80,6 +80,19 @@ export function authRpcError(code: AuthErrorCode, message: string = code): Error
   return Object.assign(new Error(message), { code: -32803, data: { code } });
 }
 
+export const UNREACHABLE_SERVER_ERROR = {
+  code: 'auth/network' as AuthErrorCode,
+  message: 'Could not reach a CodeScene server at this address.',
+};
+
+export function reachableServer(url: string, oauthSupported = true): Record<string, unknown> {
+  return { url, reachable: true, 'oauth-supported': oauthSupported, error: null };
+}
+
+export function unreachableServer(url: string): Record<string, unknown> {
+  return { url, reachable: false, 'oauth-supported': null, error: UNREACHABLE_SERVER_ERROR };
+}
+
 export function flushPromises(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
 }

@@ -1,6 +1,7 @@
 import vscode from 'vscode';
 import { canReauthorize } from '../auth/auth-commands';
 import type { AuthSnapshot } from '../auth/auth-payload';
+import { isLicensed } from '../auth/license-gate';
 import { logOutputChannel } from '../log';
 import { setCwfObjectives } from './cwf-objectives';
 import { ObjectivesService, type ObjectivesContext } from './objectives-service';
@@ -21,7 +22,7 @@ type ObjectivesAuth = Pick<AuthSnapshot, 'active' | 'status' | 'syncing' | 'repo
 
 export function objectivesContext({ active, status, syncing, repo }: ObjectivesAuth): ObjectivesContext {
   const signedIn = status?.state === 'signed-in';
-  return { active, signedIn, settled: signedIn && !syncing, repoPath: repo?.path };
+  return { active, signedIn, settled: isLicensed({ active, status }) && !syncing, repoPath: repo?.path };
 }
 
 export function activateObjectives(transport: ObjectivesTransport): ObjectivesFeature {

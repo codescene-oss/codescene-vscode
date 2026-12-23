@@ -2,11 +2,11 @@
   "state": "signed-in",
   "credential-source": "oauth",
   "env-token-present": false,
-  "server": { "url": "https://codescene.io", "onprem": false, "source": "default", "pat-url": "https://codescene.io/users/me/pat" },
+  "server": { "url": "https://codescene.io", "onprem": false, "source": "default", "pat-url": "https://codescene.io/users/me/pat", "cloud-url": "https://codescene.io", "env-url": null },
   "oauth-supported": true,
   "user": { "id": "1234", "name": "Ada Lovelace" },
   "account": { "id": "42", "name": "Acme Corp" },
-  "license": { "pro": true },
+  "license": { "pro": true, "state": "valid" },
   "expires-at": 1792000000,
   "login": null,
   "error": null

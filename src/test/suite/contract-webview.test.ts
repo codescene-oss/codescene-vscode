@@ -483,7 +483,6 @@ schemaSuite('Contract webview messages Test Suite', () => {
       'auth-open-browser-again',
       'auth-close',
       'auth-skip-project',
-      'hide-sign-in-banner',
       'auth-sign-out',
       'auth-retry',
       'auth-select-account',
@@ -492,6 +491,9 @@ schemaSuite('Contract webview messages Test Suite', () => {
       'auth-remove-access-token',
       'auth-open-server-setting',
       'auth-open-pat-page',
+      'auth-choose-server',
+      'auth-use-env-server',
+      'auth-cancel-server-change',
     ];
     assert.deepStrictEqual([...new Set(authMessageSamples.map((message) => message.messageType))].sort(), handled.sort());
   });
@@ -510,7 +512,6 @@ schemaSuite('Contract webview messages Test Suite', () => {
         openAuth: record('openAuth'),
         closeAuth: record('closeAuth'),
         skipProject: record('skipProject'),
-        hideSignInBanner: record('hideSignInBanner'),
         signOut: record('signOut'),
         retry: record('retry'),
         selectAccount: record('selectAccount'),
@@ -518,6 +519,9 @@ schemaSuite('Contract webview messages Test Suite', () => {
         setAccessToken: record('setAccessToken'),
         removeAccessToken: record('removeAccessToken'),
         reauthorize: record('reauthorize'),
+        chooseServer: record('chooseServer'),
+        useEnvServer: record('useEnvServer'),
+        cancelServerChange: record('cancelServerChange'),
       } as AuthActions;
       const target: AuthMessageTarget = {
         openServerSetting: record('openServerSetting'),
@@ -528,8 +532,8 @@ schemaSuite('Contract webview messages Test Suite', () => {
       assert.strictEqual(await routeAuthMessage(sample as MessageToIDEType), true);
       assert.strictEqual(calls.length, 1, `expected one action, got ${JSON.stringify(calls)}`);
       if ('payload' in sample) {
-        // The handler reads the payload: its value reaches the action.
-        assert.deepStrictEqual(calls[0].slice(1), [Object.values(sample.payload as object)[0]]);
+        // The handler reads the payload: its values reach the action.
+        assert.deepStrictEqual(calls[0].slice(1), Object.values(sample.payload as object));
       }
       if (sample.messageType === 'auth-open-pat-page') {
         assert.deepStrictEqual(calls[0], ['openExternal', status.server['pat-url']]);

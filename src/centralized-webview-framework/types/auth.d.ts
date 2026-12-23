@@ -10,7 +10,8 @@ export type AuthErrorCode =
   | 'auth/port-unavailable'
   | 'auth/network'
   | 'auth/session-revoked'
-  | 'auth/invalid-token';
+  | 'auth/invalid-token'
+  | 'auth/license-required';
 
 export type AuthError = { code: AuthErrorCode; message: string };
 
@@ -19,6 +20,8 @@ export type AuthServer = {
   onprem: boolean;
   source: 'setting' | 'env' | 'default';
   'pat-url': string;
+  'cloud-url': string;
+  'env-url': string | null;
 };
 
 export type AuthStatus = {
@@ -29,7 +32,7 @@ export type AuthStatus = {
   'oauth-supported': boolean | null;
   user: { id: string; name: string } | null;
   account: { id: string; name: string } | null;
-  license: { pro: boolean } | null;
+  license: { pro: boolean; state: 'valid' | 'refused' | 'offline-expired' } | null;
   'expires-at': number | null;
   login: { 'login-id': string; 'authorize-url': string } | null;
   error: AuthError | null;
@@ -50,6 +53,13 @@ export type AuthPayload = {
   projects: Project[] | null;
   repo: { path: string; name: string } | null;
   'linked-project': Project | null;
+  'server-check': ServerCheck | null;
+};
+
+export type ServerCheck = {
+  url: string;
+  state: 'checking' | 'failed';
+  error: AuthError | null;
 };
 
 export type AuthStep = 'summary' | 'resolving' | 'pick-account' | 'pick-project';

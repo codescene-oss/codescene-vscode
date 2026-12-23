@@ -1,8 +1,14 @@
 import * as assert from 'assert';
 import { INACTIVE_SNAPSHOT, toAuthFlow, toAuthPayload, type AuthSnapshot } from '../../auth/auth-payload';
-import { createHarness, type Harness } from '../fakes/auth-service-harness';
+import { createHarness, type Harness, type HarnessOptions } from '../fakes/auth-service-harness';
 import type { AuthStatus } from '../../centralized-webview-framework/types/auth';
-import { authRpcError, flushPromises } from '../fakes/fake-auth-transport';
+import {
+  authRpcError,
+  flushPromises,
+  reachableServer,
+  UNREACHABLE_SERVER_ERROR,
+  unreachableServer,
+} from '../fakes/fake-auth-transport';
 import { authPayloadFixture, authStatusFixture } from '../fixtures/auth/auth-fixtures';
 import { assertLogOmits } from '../setup';
 
@@ -22,23 +28,12 @@ suite('AuthService', () => {
     );
   });
 
-  test('stays inactive while the toggle is off', async () => {
-    harness = createHarness({ signInEnabled: false });
+  test('starts active with auth-v1 and no setting', async () => {
+    harness = createHarness();
     await harness.service.start();
     assert.deepStrictEqual(
-      { requests: harness.transport.requests, restarts: harness.transport.restarts, snapshot: harness.service.current },
-      { requests: [], restarts: 0, snapshot: INACTIVE_SNAPSHOT }
-    );
-  });
-
-  test('does not restart cs-ide for setting changes while the toggle is off', async () => {
-    harness = createHarness({ signInEnabled: false });
-    await harness.service.start();
-    harness.settings.update({ serverUrl: 'https://cs.example' });
-    await flushPromises();
-    assert.deepStrictEqual(
-      { requests: harness.transport.requests, restarts: harness.transport.restarts },
-      { requests: [], restarts: 0 }
+      { requests: harness.transport.requests, active: harness.service.current.active },
+      { requests: [{ method: 'cs-ide/auth-configure', params: NULL_CONFIGURATION }], active: true }
     );
   });
 
@@ -52,6 +47,7 @@ suite('AuthService', () => {
       projects: null,
       repo: null,
       'linked-project': null,
+      'server-check': null,
     });
   });
 
@@ -81,6 +77,23 @@ suite('AuthService', () => {
     harness.transport.emitRestart();
     await flushPromises();
     assert.deepStrictEqual(harness.transport.methods(), ['cs-ide/auth-configure', 'cs-ide/auth-configure']);
+  });
+
+  test('publishes the status a restarted cs-ide answers even when it is unchanged', async () => {
+    harness = createHarness();
+    harness.transport.respond('cs-ide/auth-configure', () => authStatusFixture('signed-in-oauth'));
+    const published: number[] = [];
+    harness.service.onDidChange((snapshot) => published.push(snapshot.serverStart));
+    await harness.service.start();
+    await flushPromises();
+    const beforeRestart = harness.service.current.serverStart;
+
+    harness.transport.emitRestart();
+    await flushPromises();
+
+    assert.strictEqual(harness.service.current.serverStart, beforeRestart + 1);
+    assert.deepStrictEqual(harness.service.current.status, authStatusFixture('signed-in-oauth'));
+    assert.strictEqual(published[published.length - 1], beforeRestart + 1);
   });
 
   test('turns inactive when a restarted cs-ide no longer reports auth-v1', async () => {
@@ -141,38 +154,10 @@ suite('AuthService', () => {
   });
 
   test('ignores status notifications while inactive', async () => {
-    harness = createHarness({ signInEnabled: false });
+    harness = createHarness({ capabilities: [] });
     await harness.service.start();
     harness.transport.notify(authStatusFixture('signed-in-oauth'));
     assert.deepStrictEqual(harness.service.current, INACTIVE_SNAPSHOT);
-  });
-
-  test('turns inactive and restarts cs-ide once when the toggle is switched off', async () => {
-    harness = createHarness();
-    await harness.service.start();
-    harness.settings.update({ signInEnabled: false });
-    await flushPromises();
-    assert.deepStrictEqual(
-      {
-        payload: toAuthPayload(harness.service.current),
-        restarts: harness.transport.restarts,
-        methods: harness.transport.methods(),
-      },
-      { payload: undefined, restarts: 1, methods: ['cs-ide/auth-configure'] }
-    );
-  });
-
-  test('configures the fresh cs-ide again when the toggle is switched back on', async () => {
-    harness = createHarness();
-    await harness.service.start();
-    harness.settings.update({ signInEnabled: false });
-    await flushPromises();
-    harness.settings.update({ signInEnabled: true });
-    await flushPromises();
-    assert.deepStrictEqual(
-      { restarts: harness.transport.restarts, methods: harness.transport.methods(), state: harness.service.current.status?.state },
-      { restarts: 1, methods: ['cs-ide/auth-configure', 'cs-ide/auth-configure'], state: 'signed-out' }
-    );
   });
 
   test('reports sign-in completion and failure from status transitions', async () => {
@@ -197,8 +182,8 @@ suite('AuthService', () => {
     assert.deepStrictEqual(states, ['signed-out']);
   });
 
-  test('does not call cs-ide on retry while the toggle is off', async () => {
-    harness = createHarness({ signInEnabled: false });
+  test('does not call cs-ide on retry while inactive', async () => {
+    harness = createHarness({ capabilities: [] });
     await harness.service.start();
     await harness.service.retry();
     assert.deepStrictEqual(
@@ -271,7 +256,14 @@ suite('AuthService account data', () => {
     assert.deepStrictEqual(
       { payload: toAuthPayload(harness.service.current), events: harness.events },
       {
-        payload: { status: authStatusFixture('signed-out'), accounts: null, projects: null, repo, 'linked-project': null },
+        payload: {
+          status: authStatusFixture('signed-out'),
+          accounts: null,
+          projects: null,
+          repo,
+          'linked-project': null,
+          'server-check': null,
+        },
         events: [{ name: 'auth-sign-out' }],
       }
     );
@@ -932,5 +924,299 @@ suite('AuthService flow payload', () => {
     test(`maps the ${name} snapshot to the auth flow`, () => {
       assert.deepStrictEqual(toAuthFlow(snapshot), expected);
     });
+  });
+});
+
+suite('AuthService server choice', () => {
+  const login = { 'login-id': 'abc', 'authorize-url': 'https://cs.acme.com/oauth2/auth' };
+  let harness: Harness;
+  let checks: unknown[];
+
+  async function startWith(check: () => unknown, options: HarnessOptions = {}): Promise<void> {
+    harness = createHarness(options);
+    harness.transport.respond('cs-ide/auth-check-server', check).respond('cs-ide/auth-login', () => login);
+    await harness.service.start();
+    harness.transport.requests.length = 0;
+    checks = [];
+    harness.service.onDidChange((snapshot) => checks.push(toAuthPayload(snapshot)?.['server-check']));
+  }
+
+  function serverCheck(): unknown {
+    return toAuthPayload(harness.service.current)?.['server-check'];
+  }
+
+  teardown(() => harness.service.dispose());
+
+  test('chooseServer publishes checking, saves the normalized URL, configures, then signs in', async () => {
+    await startWith(() => reachableServer('https://cs.acme.com'));
+    await harness.service.chooseServer('cs.acme.com', true);
+    assert.deepStrictEqual(
+      {
+        requests: harness.transport.requests,
+        writes: harness.settings.serverWrites,
+        first: checks[0],
+        last: checks[checks.length - 1],
+        events: harness.events,
+      },
+      {
+        requests: [
+          { method: 'cs-ide/auth-check-server', params: { url: 'cs.acme.com' } },
+          { method: 'cs-ide/auth-configure', params: { 'server-url': 'https://cs.acme.com', 'access-token': null } },
+          { method: 'cs-ide/auth-login', params: {} },
+        ],
+        writes: ['https://cs.acme.com'],
+        first: { url: 'cs.acme.com', state: 'checking', error: null },
+        last: null,
+        events: [{ name: 'auth-server-chosen', data: { kind: 'onprem' } }, { name: 'auth-sign-in-started' }],
+      }
+    );
+  });
+
+  test('chooseServer with the Cloud URL logs kind cloud', async () => {
+    const cloudUrl = authStatusFixture('signed-out').server['cloud-url'];
+    await startWith(() => reachableServer(cloudUrl));
+    await harness.service.chooseServer(cloudUrl, true);
+    assert.deepStrictEqual(
+      { writes: harness.settings.serverWrites, chosen: harness.events[0] },
+      { writes: [cloudUrl], chosen: { name: 'auth-server-chosen', data: { kind: 'cloud' } } }
+    );
+  });
+
+  test('chooseServer logs kind cloud when typed URL normalizes to cloud URL', async () => {
+    const cloudUrl = authStatusFixture('signed-out').server['cloud-url'];
+    await startWith(() => ({ url: cloudUrl, reachable: true, 'oauth-supported': true, error: null }));
+    await harness.service.chooseServer('codescene.io', true);
+    assert.deepStrictEqual(
+      { writes: harness.settings.serverWrites, chosen: harness.events[0] },
+      { writes: [cloudUrl], chosen: { name: 'auth-server-chosen', data: { kind: 'cloud' } } }
+    );
+  });
+
+  const failures = [
+    { name: 'the server is unreachable', check: () => unreachableServer('https://cs.acme.com'), message: UNREACHABLE_SERVER_ERROR.message },
+    {
+      name: 'cs-ide does not know auth-check-server',
+      check: () => {
+        throw Object.assign(new Error('Method not found'), { code: -32601 });
+      },
+      message: UNREACHABLE_SERVER_ERROR.message,
+    },
+    {
+      name: 'auth-check-server fails with an auth error',
+      check: () => {
+        throw authRpcError('auth/network', 'No route to host.');
+      },
+      message: 'No route to host.',
+    },
+    {
+      name: 'the result has null url',
+      check: () => ({ url: null, reachable: true, 'oauth-supported': true, error: null }),
+      message: 'Could not reach a CodeScene server at this address.',
+    },
+  ];
+
+  for (const { name, check, message } of failures) {
+    test(`chooseServer saves nothing when ${name}`, async () => {
+      await startWith(check);
+      await harness.service.chooseServer('cs.acme.com', true);
+      assert.deepStrictEqual(
+        {
+          methods: harness.transport.methods(),
+          writes: harness.settings.serverWrites,
+          check: serverCheck(),
+          events: harness.events,
+        },
+        {
+          methods: ['cs-ide/auth-check-server'],
+          writes: [],
+          check: { url: 'cs.acme.com', state: 'failed', error: { code: 'auth/network', message } },
+          events: [{ name: 'auth-server-check-failed', data: { 'error-code': 'auth/network' } }],
+        }
+      );
+    });
+  }
+
+  const noBrowserCases = [
+    { name: 'signIn false', signIn: false, oauth: true, status: 'signed-out' as const },
+    { name: 'a server without OAuth', signIn: true, oauth: false, status: 'signed-out' as const },
+    { name: 'CS_ACCESS_TOKEN', signIn: true, oauth: true, status: 'signed-out-env-token-invalid' as const },
+    { name: 'configure returns signed-in', signIn: true, oauth: true, status: 'signed-in-setting-token-onprem' as const },
+  ];
+
+  for (const { name, signIn, oauth, status } of noBrowserCases) {
+    test(`chooseServer does not start browser sign-in with ${name}`, async () => {
+      await startWith(() => reachableServer('https://cs.acme.com', oauth));
+      harness.transport.respond('cs-ide/auth-configure', () => authStatusFixture(status));
+      await harness.service.chooseServer('cs.acme.com', signIn);
+      await flushPromises();
+      const methods = harness.transport.methods();
+      const hasLogin = methods.includes('cs-ide/auth-login');
+      const expectedMethods = status === 'signed-in-setting-token-onprem'
+        ? ['cs-ide/auth-check-server', 'cs-ide/auth-configure', 'cs-ide/auth-list-accounts', 'cs-ide/projects-list']
+        : ['cs-ide/auth-check-server', 'cs-ide/auth-configure'];
+      assert.deepStrictEqual(
+        { hasLogin, methods, writes: harness.settings.serverWrites, check: serverCheck() },
+        { hasLogin: false, methods: expectedMethods, writes: ['https://cs.acme.com'], check: null }
+      );
+    });
+  }
+
+  test('a second chooseServer while one is checking is dropped', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    await startWith(() => new Promise((resolve) => (answer = resolve)));
+    const first = harness.service.chooseServer('cs.acme.com', false);
+    const second = harness.service.chooseServer('other.acme.com', false);
+    answer(reachableServer('https://cs.acme.com'));
+    await Promise.all([first, second]);
+    assert.deepStrictEqual(
+      harness.transport.methods().filter((method) => method === 'cs-ide/auth-check-server'),
+      ['cs-ide/auth-check-server']
+    );
+  });
+
+  test('cancelServerChange while checking abandons the check and accepts the next choice', async () => {
+    const answers: Array<(value: unknown) => void> = [];
+    await startWith(() => new Promise((resolve) => answers.push(resolve)));
+    const abandoned = harness.service.chooseServer('old.acme.com', false);
+    harness.service.cancelServerChange();
+    const next = harness.service.chooseServer('cs.acme.com', false);
+    answers[0](reachableServer('https://old.acme.com'));
+    answers[1](reachableServer('https://cs.acme.com'));
+    await Promise.all([abandoned, next]);
+    assert.deepStrictEqual(
+      { writes: harness.settings.serverWrites, check: serverCheck() },
+      { writes: ['https://cs.acme.com'], check: null }
+    );
+  });
+
+  function holdConfigure(): () => void {
+    let release: () => void = () => undefined;
+    let calls = 0;
+    harness.transport.respond('cs-ide/auth-configure', () => {
+      calls++;
+      if (calls > 1) return authStatusFixture('signed-out');
+      return new Promise((resolve) => (release = () => resolve(authStatusFixture('signed-out'))));
+    });
+    return () => release();
+  }
+
+  const interruptions = [
+    { name: 'cancelServerChange', interrupt: (h: Harness) => h.service.cancelServerChange() },
+    { name: 'useEnvServer', interrupt: (h: Harness) => h.service.useEnvServer() },
+  ];
+
+  for (const { name, interrupt } of interruptions) {
+    test(`${name} while the chosen server is being configured stops the sign-in`, async () => {
+      await startWith(() => reachableServer('https://cs.acme.com'));
+      const release = holdConfigure();
+      const choice = harness.service.chooseServer('cs.acme.com', true);
+      await flushPromises();
+      const interrupted = interrupt(harness);
+      release();
+      await Promise.all([choice, interrupted]);
+      assert.deepStrictEqual(
+        { login: harness.transport.methods().includes('cs-ide/auth-login'), check: serverCheck() },
+        { login: false, check: null }
+      );
+    });
+  }
+
+  test('chooseServer reports a failed check and does not sign in when auth-configure fails', async () => {
+    await startWith(() => reachableServer('https://cs.acme.com'));
+    harness.transport.respond('cs-ide/auth-configure', () => {
+      throw new Error('connection closed');
+    });
+    await harness.service.chooseServer('cs.acme.com', true);
+    assert.deepStrictEqual(
+      {
+        methods: harness.transport.methods(),
+        writes: harness.settings.serverWrites,
+        check: serverCheck(),
+        events: harness.events,
+      },
+      {
+        methods: ['cs-ide/auth-check-server', 'cs-ide/auth-configure'],
+        writes: ['https://cs.acme.com'],
+        check: { url: 'cs.acme.com', state: 'failed', error: UNREACHABLE_SERVER_ERROR },
+        events: [],
+      }
+    );
+  });
+
+  test('chooseServer reports a failed check when the setting cannot be saved, and accepts the next choice', async () => {
+    await startWith(() => reachableServer('https://cs.acme.com'));
+    const setServerUrl = harness.settings.setServerUrl;
+    harness.settings.setServerUrl = async () => {
+      throw new Error('settings are read-only');
+    };
+    await harness.service.chooseServer('cs.acme.com', true);
+    const failed = { methods: harness.transport.methods(), check: serverCheck(), events: [...harness.events] };
+    harness.settings.setServerUrl = setServerUrl;
+    await harness.service.chooseServer('cs.acme.com', false);
+    assert.deepStrictEqual(
+      { failed, writes: harness.settings.serverWrites, check: serverCheck() },
+      {
+        failed: {
+          methods: ['cs-ide/auth-check-server'],
+          check: { url: 'cs.acme.com', state: 'failed', error: UNREACHABLE_SERVER_ERROR },
+          events: [],
+        },
+        writes: ['https://cs.acme.com'],
+        check: null,
+      }
+    );
+  });
+
+  test('the debounced settings change after chooseServer does not cancel the login', async () => {
+    let loginStarted = false;
+    await startWith(() => reachableServer('https://cs.acme.com'));
+    harness.transport
+      .respond('cs-ide/auth-configure', () => authStatusFixture(loginStarted ? 'signing-in' : 'signed-out'))
+      .respond('cs-ide/auth-login', () => {
+        loginStarted = true;
+        harness.transport.notify(authStatusFixture('signing-in'));
+        return login;
+      });
+    await harness.service.chooseServer('cs.acme.com', true);
+    harness.settings.update({});
+    await flushPromises();
+    assert.deepStrictEqual(
+      { cancels: harness.transport.methods().filter((method) => method === 'cs-ide/auth-cancel-login'), state: harness.service.current.status?.state },
+      { cancels: [], state: 'signing-in' }
+    );
+  });
+
+  test('useEnvServer clears the server setting and configures', async () => {
+    await startWith(() => unreachableServer('https://cs.acme.com'), { serverUrl: 'https://old.acme.com' });
+    await harness.service.chooseServer('cs.acme.com', true);
+    harness.transport.requests.length = 0;
+    await harness.service.useEnvServer();
+    assert.deepStrictEqual(
+      { writes: harness.settings.serverWrites, requests: harness.transport.requests, check: serverCheck() },
+      { writes: [undefined], requests: [{ method: 'cs-ide/auth-configure', params: NULL_CONFIGURATION }], check: null }
+    );
+  });
+
+  test('cancelServerChange clears a failed check', async () => {
+    await startWith(() => unreachableServer('https://cs.acme.com'));
+    await harness.service.chooseServer('cs.acme.com', true);
+    const failed = serverCheck();
+    harness.service.cancelServerChange();
+    assert.deepStrictEqual(
+      { failed: (failed as { state: string }).state, check: serverCheck(), methods: harness.transport.methods() },
+      { failed: 'failed', check: null, methods: ['cs-ide/auth-check-server'] }
+    );
+  });
+
+  test('a failed server check is cleared when settings change triggers refresh', async () => {
+    await startWith(() => unreachableServer('https://cs.acme.com'), { serverUrl: 'https://old.example.com' });
+    await harness.service.chooseServer('cs.acme.com', true);
+    const failed = serverCheck();
+    harness.settings.update({ serverUrl: 'https://fixed.example.com' });
+    await flushPromises();
+    assert.deepStrictEqual(
+      { failed: (failed as { state: string }).state, check: serverCheck() },
+      { failed: 'failed', check: null }
+    );
   });
 });

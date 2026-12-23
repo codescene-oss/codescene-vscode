@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { signInFailed, signInOutcome, reauthorizeFailed } from '../../auth/auth-telemetry';
+import { reauthorizeFailed, serverCheckFailed, serverChosen, signInFailed, signInOutcome } from '../../auth/auth-telemetry';
 import type { AuthStatus } from '../../centralized-webview-framework/types/auth';
 import { authStatusFixture } from '../fixtures/auth/auth-fixtures';
 
@@ -67,6 +67,9 @@ suite('every auth event name matches the C3 catalogue', () => {
     'auth-sign-out',
     'auth-pat-set',
     'auth-pat-removed',
+    'auth-gate-shown',
+    'auth-server-chosen',
+    'auth-server-check-failed',
   ];
 
   const producedNames = [
@@ -79,6 +82,8 @@ suite('every auth event name matches the C3 catalogue', () => {
     signInFailed(undefined).name,
     reauthorizeFailed('auth/timeout').name,
     reauthorizeFailed(undefined).name,
+    serverChosen('cloud').name,
+    serverCheckFailed('auth/network').name,
   ];
 
   const directLogUsageNames = [
@@ -87,6 +92,7 @@ suite('every auth event name matches the C3 catalogue', () => {
     'auth-sign-out',
     'auth-pat-set',
     'auth-pat-removed',
+    'auth-gate-shown',
   ];
 
   test('every produced name is in the C3 catalogue', () => {
@@ -130,4 +136,27 @@ suite('every auth event name matches the C3 catalogue', () => {
       'auth-sign-in-failed'
     );
   });
+});
+
+suite('server choice events', () => {
+  const cases = [
+    { name: 'Cloud chosen', event: serverChosen('cloud'), expected: { name: 'auth-server-chosen', data: { kind: 'cloud' } } },
+    { name: 'on-prem chosen', event: serverChosen('onprem'), expected: { name: 'auth-server-chosen', data: { kind: 'onprem' } } },
+    {
+      name: 'check failed with a code',
+      event: serverCheckFailed('auth/network'),
+      expected: { name: 'auth-server-check-failed', data: { 'error-code': 'auth/network' } },
+    },
+    {
+      name: 'check failed without a code',
+      event: serverCheckFailed(undefined),
+      expected: { name: 'auth-server-check-failed', data: { 'error-code': 'unknown' } },
+    },
+  ];
+
+  for (const { name, event, expected } of cases) {
+    test(`reports ${name}`, () => {
+      assert.deepStrictEqual(event, expected);
+    });
+  }
 });

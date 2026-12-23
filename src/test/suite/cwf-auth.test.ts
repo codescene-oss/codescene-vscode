@@ -62,16 +62,9 @@ suite('withCwfAuth', () => {
     assert.strictEqual('authFlow' in result, false);
   });
 
-  test('adds signInBannerHidden only once the banner was hidden', () => {
+  test('adds no signInBannerHidden field', () => {
     const payload = authPayloadFixture('auth-payload-linked-project');
-    setCwfAuth(payload, flow, 'monitor', false);
-    assert.strictEqual('signInBannerHidden' in withCwfAuth(homeProps()), false);
-    setCwfAuth(payload, flow, 'monitor', true);
-    assert.strictEqual(withCwfAuth(homeProps()).signInBannerHidden, true);
-  });
-
-  test('adds no signInBannerHidden while inactive', () => {
-    setCwfAuth(undefined, flow, 'monitor', true);
+    setCwfAuth(payload, flow, 'monitor');
     assert.strictEqual('signInBannerHidden' in withCwfAuth(homeProps()), false);
   });
 
@@ -104,5 +97,14 @@ suite('withCwfAuth', () => {
     setCwfAuth(payload, { ...flow, syncing: true }, 'auth');
     subscription.dispose();
     assert.strictEqual(calls, 2);
+  });
+
+  test('the auth payload sent to the webview carries server-check', () => {
+    const payload = authPayloadFixture('auth-payload-linked-project');
+    setCwfAuth(payload);
+    const result = withCwfAuth(homeProps());
+    assert.ok('auth' in result, 'auth field is present');
+    assert.ok('server-check' in result.auth!, 'server-check field is present in auth payload');
+    assert.strictEqual(result.auth!['server-check'], null);
   });
 });

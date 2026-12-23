@@ -8,6 +8,7 @@ import type {
   ProjectCandidate,
   ProjectReason,
   ProjectSource,
+  ServerCheck,
 } from '../centralized-webview-framework/types/auth';
 import type { AuthSurface } from './auth-flow';
 
@@ -30,7 +31,8 @@ export interface AuthSnapshot {
   step: AuthStep;
   context: AuthFlow['context'];
   syncing: boolean;
-  signInBannerHidden: boolean;
+  serverStart: number;
+  serverCheck: ServerCheck | null;
 }
 
 export const INACTIVE_SNAPSHOT: AuthSnapshot = {
@@ -47,7 +49,8 @@ export const INACTIVE_SNAPSHOT: AuthSnapshot = {
   step: 'summary',
   context: 'manual',
   syncing: false,
-  signInBannerHidden: false,
+  serverStart: 0,
+  serverCheck: null,
 };
 
 export function toAuthPayload(snapshot: AuthSnapshot): AuthPayload | undefined {
@@ -58,6 +61,7 @@ export function toAuthPayload(snapshot: AuthSnapshot): AuthPayload | undefined {
     projects: snapshot.projects,
     repo: snapshot.repo,
     'linked-project': snapshot.linkedProject,
+    'server-check': snapshot.serverCheck,
   };
 }
 

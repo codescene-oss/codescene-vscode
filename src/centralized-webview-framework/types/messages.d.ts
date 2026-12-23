@@ -95,7 +95,6 @@ export type MessageToIDEType =
   | { messageType: 'open-auth'; payload?: { screen?: 'account' | 'project' } }
   | { messageType: 'auth-close' }
   | { messageType: 'auth-skip-project' }
-  | { messageType: 'hide-sign-in-banner' }
   | { messageType: 'auth-sign-in' }
   | { messageType: 'auth-open-browser-again' }
   | { messageType: 'auth-sign-out' }
@@ -105,6 +104,9 @@ export type MessageToIDEType =
   | { messageType: 'auth-set-access-token'; payload: { token: string } }
   | { messageType: 'auth-remove-access-token' }
   | { messageType: 'auth-open-server-setting' }
+  | { messageType: 'auth-choose-server'; payload: { url: string; signIn: boolean } }
+  | { messageType: 'auth-use-env-server' }
+  | { messageType: 'auth-cancel-server-change' }
   | { messageType: 'auth-open-pat-page' }
   | { messageType: 'goal-work-session-start'; payload: { goalId: number } }
   | AiPromptMessage

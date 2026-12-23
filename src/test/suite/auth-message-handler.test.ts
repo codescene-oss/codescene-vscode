@@ -25,7 +25,6 @@ function recorder(status: AuthStatus | null = authStatusFixture('signed-in-setti
     openAuth: record('openAuth'),
     closeAuth: record('closeAuth'),
     skipProject: record('skipProject'),
-    hideSignInBanner: record('hideSignInBanner'),
     signOut: record('signOut'),
     retry: record('retry'),
     selectAccount: record('selectAccount'),
@@ -33,6 +32,9 @@ function recorder(status: AuthStatus | null = authStatusFixture('signed-in-setti
     setAccessToken: record('setAccessToken'),
     removeAccessToken: record('removeAccessToken'),
     reauthorize: record('reauthorize'),
+    chooseServer: record('chooseServer'),
+    useEnvServer: record('useEnvServer'),
+    cancelServerChange: record('cancelServerChange'),
   };
   const target: AuthMessageTarget = {
     openServerSetting: record('openServerSetting'),
@@ -49,7 +51,6 @@ suite('handleAuthMessage', () => {
     { message: { messageType: 'open-auth', payload: { screen: 'account' } }, expected: ['openAuth', 'account'] },
     { message: { messageType: 'auth-close' }, expected: ['closeAuth'] },
     { message: { messageType: 'auth-skip-project' }, expected: ['skipProject'] },
-    { message: { messageType: 'hide-sign-in-banner' }, expected: ['hideSignInBanner'] },
     { message: { messageType: 'auth-sign-in' }, expected: ['signIn'] },
     { message: { messageType: 'auth-open-browser-again' }, expected: ['openBrowserAgain'] },
     { message: { messageType: 'auth-sign-out' }, expected: ['signOut'] },
@@ -64,6 +65,12 @@ suite('handleAuthMessage', () => {
       expected: ['openExternal', 'https://codescene.acme.internal/configuration/user/token'],
     },
     { message: { messageType: 'auth-reauthorize' }, expected: ['reauthorize'] },
+    {
+      message: { messageType: 'auth-choose-server', payload: { url: 'cs.acme.com', signIn: true } },
+      expected: ['chooseServer', 'cs.acme.com', true],
+    },
+    { message: { messageType: 'auth-use-env-server' }, expected: ['useEnvServer'] },
+    { message: { messageType: 'auth-cancel-server-change' }, expected: ['cancelServerChange'] },
   ];
 
   for (const { message, expected } of cases) {
