@@ -27,7 +27,7 @@ export interface BuiltPrompt {
   telemetry: PromptTelemetry;
 }
 
-export type ChatTarget = 'auto' | 'copilot' | 'claude-code' | 'clipboard';
+export type ChatTarget = 'auto' | 'copilot' | 'claude-code' | 'kiro' | 'clipboard';
 export type OpenChatTarget = Exclude<ChatTarget, 'clipboard'>;
 
 export interface AiPromptDeps {

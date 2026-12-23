@@ -74,14 +74,14 @@ Location: `Code Health Monitor` > `Extension Settings`
 | **Auth Token** | String | - | Personal access token — an alternative to signing in, for WSL, remote and headless environments. Browser sign-in is recommended. |
 | **Experimental: Sign In** | Boolean | false | Sign in to CodeScene in the browser (experimental). Requires a CodeScene IDE server with sign-in support. |
 | **AI Prompt: Personal Instructions** | String | - | Your own instructions, added to every prompt from **Send to chat** and **Copy prompt to clipboard**. See [Fixing issues with your AI assistant](#fixing-issues-with-your-ai-assistant). |
-| **AI Prompt: Send To Chat** | `auto`, `copilot`, `claude-code`, `clipboard` | `auto` | Where **Send to chat** sends the prompt: `auto` opens Copilot Chat when it is installed and Claude Code otherwise, `copilot` and `claude-code` open only that chat, `clipboard` always copies the prompt. |
+| **AI Prompt: Send To Chat** | `auto`, `copilot`, `claude-code`, `kiro`, `clipboard` | `auto` | Let CodeScene [choose a chat](#fixing-issues-with-your-ai-assistant), select a specific chat, or always copy the prompt to the clipboard. |
 | **Enable Telemetry** | Boolean | true | Enable/Disable collecting anonymized telemetry for tracking usage and feature engagement. |
 
 ### Fixing issues with your AI assistant ###
 
 When you are signed in to CodeScene, or have set an **Auth Token**, two buttons appear next to code smells in the Code Health Monitor, in the code smell documentation and on Goals:
 
-- **Send to chat** opens a new chat in Copilot Chat or Claude Code with a prompt that names the file, the function, the code smells and CodeScene's guidance for them. The prompt is typed in but not sent, so you can edit it first. If no AI chat is available, or AI features are turned off, the prompt is copied to the clipboard instead.
+- **Send to chat** opens a new chat in Copilot Chat, Claude Code or Kiro with a prompt that names the file, the function, the code smells and CodeScene's guidance for them. The prompt is typed in but not sent, so you can edit it first. If no chat is available, the prompt is copied to the clipboard instead.
 - **Copy prompt to clipboard** only copies the prompt, for use with any other AI assistant.
 
 **Send to chat** works with these AI chats in Visual Studio Code:
@@ -90,8 +90,9 @@ When you are signed in to CodeScene, or have set an **Auth Token**, two buttons 
 |---------|-----------|-----------------------|
 | **GitHub Copilot Chat** | [GitHub Copilot Chat](https://marketplace.visualstudio.com/items?itemName=GitHub.copilot-chat) | The **Chat** view opens a new chat with the prompt in its input. |
 | **Claude Code** | [Claude Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) | The **Claude Code** view in the side bar opens with the prompt in its input. |
+| **Kiro** | Built into Kiro IDE or [Kiro for VS Code](https://marketplace.visualstudio.com/items?itemName=kiro.kiro-for-vscode) | A new sidebar chat opens with the prompt ready to edit. Pinned Agent Focus windows reuse the pinned session. |
 
-With both installed, `auto` uses Copilot Chat. Set **AI Prompt: Send To Chat** to `claude-code` to use Claude Code instead, or to `clipboard` for any other AI assistant.
+In Kiro IDE, `auto` prefers Kiro. In VS Code, `auto` tries installed Copilot Chat first, then Claude Code, then Kiro, and finally VS Code's built-in chat. Set **AI Prompt: Send To Chat** to `copilot`, `claude-code`, or `kiro` to use only that chat. If no chat opens, CodeScene copies the prompt to the clipboard. Select `clipboard` to always copy it.
 
 To add your own instructions to every prompt, use **AI Prompt: Personal Instructions**. For instructions everyone working in a repository should share, commit them to `.codescene/ai-prompt.md`; they are added before your personal instructions. Each is limited to 4000 characters, and neither replaces CodeScene's own instructions.
 

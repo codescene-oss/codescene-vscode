@@ -37,11 +37,12 @@ async function reviewOf(fsPath: string) {
   }
 }
 
-type ChatId = 'copilot' | 'claude-code';
+type ChatId = Exclude<OpenChatTarget, 'auto'>;
 type ChatOpener = (prompt: string, commands: string[]) => Promise<boolean>;
 
 export const COPILOT_CHAT_EXTENSION_ID = 'GitHub.copilot-chat';
 export const CLAUDE_CODE_OPEN_COMMAND = 'claude-vscode.sidebar.open';
+export const KIRO_OPEN_COMMAND = 'kiroAgent.focusChatInput';
 
 async function openCopilotChat(prompt: string, commands: string[]): Promise<boolean> {
   if (vscode.workspace.getConfiguration('chat').get<boolean>('disableAIFeatures', false)) return false;
@@ -60,15 +61,26 @@ async function openClaudeCode(prompt: string, commands: string[]): Promise<boole
   return true;
 }
 
+async function openKiro(prompt: string, commands: string[]): Promise<boolean> {
+  if (!commands.includes(KIRO_OPEN_COMMAND)) return false;
+  await vscode.commands.executeCommand(KIRO_OPEN_COMMAND, { prompt, newSession: true, submit: false, reference: '' });
+  return true;
+}
+
 const chatOpeners: Record<ChatId, ChatOpener> = {
   copilot: openCopilotChat,
   'claude-code': openClaudeCode,
+  kiro: openKiro,
 };
 
 function chatOrder(target: OpenChatTarget): ChatId[] {
   if (target !== 'auto') return [target];
   const copilotInstalled = vscode.extensions.getExtension(COPILOT_CHAT_EXTENSION_ID) !== undefined;
-  return copilotInstalled ? ['copilot', 'claude-code'] : ['claude-code', 'copilot'];
+  const order: ChatId[] = copilotInstalled ? ['copilot', 'claude-code'] : ['claude-code'];
+  if (vscode.env.appName === 'Kiro') order.unshift('kiro');
+  else order.push('kiro');
+  if (!copilotInstalled) order.push('copilot');
+  return order;
 }
 
 async function tryOpen(chat: ChatId, prompt: string, commands: string[]): Promise<boolean> {
@@ -88,7 +100,7 @@ export async function openInAiChat(prompt: string, target: OpenChatTarget = 'aut
   return false;
 }
 
-const chatTargets: readonly ChatTarget[] = ['auto', 'copilot', 'claude-code', 'clipboard'];
+const chatTargets: readonly ChatTarget[] = ['auto', 'copilot', 'claude-code', 'kiro', 'clipboard'];
 
 function chatTargetSetting(): ChatTarget {
   const value = getConfiguration<ChatTarget>('aiPrompt.sendToChat');
